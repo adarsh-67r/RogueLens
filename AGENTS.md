@@ -63,7 +63,8 @@ UI (`@truefoundry/trueforge-ui`), or the HTTP API.
 
 ## Status
 
-Design stage. The repo holds only README and LICENSE.
+Design stage. The repo holds only README, LICENSE and docs. Deck and Agent Card requirements for the
+Round 1 submission are in [`docs/submission.md`](docs/submission.md).
 
 **Not decided yet:** models, MCP tools and Skills, which TrueForge capabilities, interface, tech stack,
 and repo layout. Record them here once decided, with install, run and test commands and where the
