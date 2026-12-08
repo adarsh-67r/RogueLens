@@ -63,9 +63,24 @@ UI (`@truefoundry/trueforge-ui`), or the HTTP API.
 
 ## Status
 
-Design stage. The repo holds only README, LICENSE and docs. Deck and Agent Card requirements for the
-Round 1 submission are in [`docs/submission.md`](docs/submission.md).
+Early implementation. Read these before writing code:
 
-**Not decided yet:** models, MCP tools and Skills, which TrueForge capabilities, interface, tech stack,
-and repo layout. Record them here once decided, with install, run and test commands and where the
-synthetic data lives.
+- [`docs/architecture.md`](docs/architecture.md): the design contract (schemas, REST and MCP contracts,
+  approval lifecycle, architectural invariants, failure matrix). Code must match it.
+- [`docs/plan.md`](docs/plan.md): 11 phases with exit gates, scope tiers (build only Must-Have until it
+  works end to end), target repo layout and `.env.example` contents.
+- [`docs/submission.md`](docs/submission.md): Round 1 deck and Agent Card requirements.
+
+**Planned stack (docs/plan.md §1):** pnpm workspace with `apps/web` (Next.js), `apps/api` (Fastify),
+`apps/mcp-server` (MCP over Streamable HTTP), `packages/*` (Prisma 7 on Postgres, shared Zod schemas,
+`trueforge-adapter`, `replay`), synthetic data in `fixtures/`, Vitest and Playwright for tests.
+The TrueForge SDK is imported only inside `packages/trueforge-adapter`.
+
+**Current code:** a pnpm workspace (`pnpm-workspace.yaml`) with one app, `apps/web`: Next.js 16 App
+Router + Tailwind v4. It only has the public landing page so far (`app/(public)/page.tsx`; the hero lens
+and the scroll-driven investigation are client components in `components/landing/`). Design tokens from architecture.md §2.4 live in `app/globals.css`.
+Next 16 differs from older versions; read `apps/web/node_modules/next/dist/docs/` before using
+unfamiliar APIs. From the repo root: `pnpm install`, `pnpm dev` (http://localhost:3000), `pnpm build`,
+`pnpm lint`. No test runner is set up yet.
+
+**Not decided yet:** models and which MCP Skills. Record them here once decided.
