@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { appendAudit, approvalPayloadHash, executeApprovedQuarantine, resetDemo, scopeKey, type Prisma } from "@rogue-agent/db";
+import { createReplayCase, runReplayTrials } from "@rogue-agent/replay";
 import { AppError } from "@rogue-agent/shared";
 import { createTrueForgeAdapter, type TrueForgeAdapter } from "@rogue-agent/trueforge-adapter";
 import type { FastifyInstance } from "fastify";
@@ -67,6 +68,27 @@ export async function actionRoutes(instance: FastifyInstance, opts: { trueforge?
     const inv = await startInvestigation(db, tf, incident.id, req.operator!.id);
     return reply.status(202).send({ investigationId: inv.id, status: inv.status });
   });
+
+  /** Counterfactual replay of one bad decision: suspect version vs the one before, K trials each, write tools absent. */
+  app.post(
+    "/api/incidents/:id/replays",
+    {
+      schema: {
+        params: Id,
+        body: z.object({ sourceExecutionId: z.uuid().optional(), trials: z.int().min(1).max(5).default(3) }).default({ trials: 3 }),
+      },
+    },
+    async (req, reply) => {
+      const rc = await createReplayCase(db, {
+        incidentId: req.params.id, workspaceId: req.operator!.workspaceId, actorId: req.operator!.id, sourceExecutionId: req.body.sourceExecutionId,
+      });
+      if (!rc.resultClass) {
+        await ensureRuntime();
+        void runReplayTrials(db, tf, rc.id, req.body.trials).catch((err) => req.log.error(err, "replay trials failed"));
+      }
+      return reply.status(202).send({ replayId: rc.id, resultClass: rc.resultClass });
+    },
+  );
 
   /** Operator-proposed irreversible changes: unfreeze a tool, or roll the agent back to another version. */
   app.post(

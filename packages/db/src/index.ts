@@ -7,3 +7,4 @@ export { resetDemo } from "./reset";
 export { appendAudit, type AuditInput } from "./audit";
 export { computeBlastRadius } from "./blast-radius";
 export { approvalPayloadHash, executeApprovedQuarantine, type ContainmentResult } from "./containment";
+export { readTools } from "./read-tools";

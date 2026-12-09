@@ -27,6 +27,7 @@ const STATUS_TONE: Record<string, Tone> = {
   HIGH: "danger", MEDIUM: "warning", LOW: "neutral",
   REFUND_APPROVED: "accent", REFUND_DENIED: "neutral", ESCALATED: "warning",
   ELIGIBLE: "success", INELIGIBLE: "danger", AMBIGUOUS: "warning",
+  SUPPORTED_DIFFERENCE: "danger", NO_DIFFERENCE: "neutral",
   CONFIRMED_CORRECT: "success", CONFIRMED_INCORRECT: "danger", UNKNOWN: "neutral",
 };
 

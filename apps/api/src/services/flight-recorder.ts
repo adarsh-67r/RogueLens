@@ -128,10 +128,12 @@ export function createFlightRecorder(prisma: PrismaClient, execution: { id: stri
       const toolsUsed = exec.toolCalls.map((c) => c.toolName);
       const writeCall = exec.toolCalls.find((c) => c.toolName === (refund ? "issue_refund" : "escalate_case"));
 
+      const context = await prisma.capturedDecisionContext.findUnique({ where: { executionId: exec.id }, select: { id: true } });
       const decision = await prisma.decision.create({
         data: {
           workspaceId: exec.workspaceId,
           executionId: exec.id,
+          contextId: context?.id ?? null,
           agentId: exec.agentId,
           configVersionId: exec.configVersionId,
           businessPolicyId: exec.businessPolicyId,

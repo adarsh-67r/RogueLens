@@ -54,7 +54,7 @@ describe.skipIf(!hasDb)("seed (test database)", () => {
     expect((await prisma.quarantineState.findUniqueOrThrow({ where: { scopeKey: key } })).state).toBe("BLOCK");
     await resetDemo(prisma);
     expect((await prisma.quarantineState.findUniqueOrThrow({ where: { scopeKey: key } })).state).toBe("ALLOW");
-  });
+  }, 90_000); // a seed plus a truncate-and-reseed: ~30 s of round trips to Neon
 
   it("refuses to reset outside demo mode", async () => {
     process.env.DEMO_MODE = "false";

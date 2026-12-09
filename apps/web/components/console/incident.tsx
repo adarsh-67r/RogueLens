@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import { api, fmtDate, fmtTime, money, usePoll } from "@/lib/api";
 import { ApprovalPanel, ApprovalRow, type Approval } from "./approval-panel";
@@ -22,6 +22,7 @@ type Data = {
     confidenceNote: string | null; createdAt: string; agent: { id: string; name: string };
     diagnosisJson: { signals: { signal: string; severity: string; detail: string }[]; versionShift: { suspect: { label: string; releaseNotes: string }; previous: { id: string; label: string } | null } } | null;
     investigations: Investigation[]; approvals: Approval[];
+    replayCases: { id: string; resultClass: string | null; sourceExecutionId: string; interventionSummary: string; createdAt: string }[];
     blastRadius: { totalExposedCount: number; confirmedIncorrectCount: number; unknownOutcomeCount: number; affectedOrderIds: string[]; exclusionsJson: { refundedIncorrectCents?: number; otherConfigVersionRuns?: number; criteria?: string } }[];
   };
   controls: { toolName: string; state: string; version: number }[];
@@ -70,6 +71,7 @@ function SpecialistCard({ step }: { step: Step }) {
 export function IncidentView() {
   const { id } = useParams<{ id: string }>();
   const { data, error, reload } = usePoll<Data>(`/api/incidents/${id}`, 2500);
+  const router = useRouter();
   const [busy, setBusy] = useState<string | null>(null);
   const [actionError, setActionError] = useState<Error | null>(null);
   if (!data) return error ? <ErrorNote error={error} /> : <Loading />;
@@ -91,6 +93,10 @@ export function IncidentView() {
     try { await fn(); await reload(); } catch (err) { setActionError(err as Error); } finally { setBusy(null); }
   };
   const investigate = () => act("investigate", () => api(`/api/incidents/${id}/investigations`, { method: "POST" }));
+  const replay = () => act("replay", async () => {
+    const { replayId } = await api<{ replayId: string }>(`/api/incidents/${id}/replays`, { body: { trials: 3 } });
+    router.push(`/app/replays/${replayId}`);
+  });
   const propose = (body: unknown) => act("propose", () => api(`/api/incidents/${id}/approvals`, { body }));
   const stepState = (i: number): "done" | "active" | "waiting" | "todo" | "failed" =>
     !inv ? "todo" : inv.status === "FAILED" && stageIdx === i ? "failed" : stageIdx > i || inv.currentStage === "DONE" ? "done" : stageIdx === i ? (i === 2 ? "waiting" : "active") : "todo";
@@ -106,7 +112,10 @@ export function IncidentView() {
           <span>·</span><span>opened {fmtDate(incident.createdAt)}</span>
           {suspect && <><span>·</span><span>suspect <span className="font-mono text-foreground">{suspect.versionLabel}</span></span></>}
         </>}
-        actions={(!inv || inv.status === "FAILED") && <Button variant="primary" onClick={investigate} busy={busy === "investigate"}>{inv ? "Investigate again" : "Investigate"}</Button>}
+        actions={<>
+          <Button onClick={replay} busy={busy === "replay"}>Replay a wrong decision</Button>
+          {(!inv || inv.status === "FAILED") && <Button variant="primary" onClick={investigate} busy={busy === "investigate"}>{inv ? "Investigate again" : "Investigate"}</Button>}
+        </>}
       />
       <ErrorNote error={actionError} />
 
@@ -187,6 +196,29 @@ export function IncidentView() {
 
               <TraceItem state={inv?.currentStage === "DONE" ? "done" : "todo"} title="Report ready" meta={inv?.completedAt ? fmtTime(inv.completedAt) : undefined} />
             </ol>
+          </Card>
+
+          <Card
+            title="Counterfactual replay"
+            action={<Button onClick={replay} busy={busy === "replay"}>Replay a wrong decision</Button>}
+          >
+            <p className="px-4 pt-3 text-xs text-muted text-pretty">
+              Re-runs the latest wrong decision on its frozen inputs, once under {previous?.label ?? "the previous version"} and once under {suspect?.versionLabel ?? "the suspect"}, three times each.
+              Only read tools exist in the replay, answered from the snapshot, so nothing is refunded.
+            </p>
+            {incident.replayCases.length > 0 ? (
+              <ul className="mt-2 divide-y divide-border border-t border-border">
+                {incident.replayCases.map((r) => (
+                  <li key={r.id}>
+                    <Link href={`/app/replays/${r.id}`} className="flex items-center gap-3 px-4 py-2.5 text-xs hover:bg-surface-elevated">
+                      {r.resultClass ? <Status value={r.resultClass} /> : <Status value="RUNNING" />}
+                      <span className="truncate text-muted">{r.interventionSummary}</span>
+                      <span className="ml-auto shrink-0 text-subtle">{fmtTime(r.createdAt)}</span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            ) : <div className="h-3" />}
           </Card>
         </div>
 

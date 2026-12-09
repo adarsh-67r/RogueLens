@@ -6,6 +6,7 @@ import type { PrismaClient } from "@rogue-agent/db";
 import { readIdentity } from "./identity";
 import { registerBusinessTools } from "./tools/business";
 import { registerControlTools } from "./tools/control";
+import { registerReplayTools } from "./tools/replay";
 
 function bearerMatches(header: string | undefined, token: string) {
   const given = Buffer.from(header?.replace(/^Bearer\s+/i, "") ?? "");
@@ -25,7 +26,7 @@ export function createMcpHttpServer(opts: { prisma: PrismaClient; token: string 
   return createServer(async (req: IncomingMessage, res: ServerResponse) => {
     if (!validateHost(req, res)) return;
     const path = req.url?.split("?")[0];
-    if (path !== "/mcp" && path !== "/control") return deny(res, 404, "Not found");
+    if (path !== "/mcp" && path !== "/control" && path !== "/replay") return deny(res, 404, "Not found");
     if (!bearerMatches(req.headers.authorization, opts.token)) return deny(res, 401, "Unauthorized");
     const who = readIdentity(req.headers);
     if (!who) return deny(res, 400, "Missing or invalid x-rogue-workspace-id / x-rogue-agent-id headers");
@@ -36,6 +37,11 @@ export function createMcpHttpServer(opts: { prisma: PrismaClient; token: string 
       if (typeof incidentId !== "string" || !/^[0-9a-f-]{36}$/i.test(incidentId)) return deny(res, 400, "Missing x-rogue-incident-id header");
       server = new McpServer({ name: "roguelens-control", version: "0.1.0" });
       registerControlTools(server, opts.prisma, who, incidentId);
+    } else if (path === "/replay") {
+      const contextId = req.headers["x-rogue-replay-context-id"];
+      if (typeof contextId !== "string" || !/^[0-9a-f-]{36}$/i.test(contextId)) return deny(res, 400, "Missing x-rogue-replay-context-id header");
+      server = new McpServer({ name: "roguelens-replay", version: "0.1.0" });
+      registerReplayTools(server, opts.prisma, who, contextId);
     } else {
       server = new McpServer({ name: "roguelens-business", version: "0.1.0" });
       registerBusinessTools(server, opts.prisma, who);

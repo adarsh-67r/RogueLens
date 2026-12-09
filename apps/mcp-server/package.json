@@ -12,6 +12,7 @@
     "@modelcontextprotocol/node": "2.1.2",
     "@modelcontextprotocol/server": "2.5.0",
     "@rogue-agent/db": "workspace:*",
+    "@rogue-agent/replay": "workspace:*",
     "@rogue-agent/shared": "workspace:*",
     "zod": "4.6.7"
   }

@@ -1,11 +1,11 @@
-import type { PrismaClient } from "@rogue-agent/db";
-import { evaluateRefundPolicy, type RefundPolicyRules, type ToolEvidenceResult } from "@rogue-agent/shared";
+import { readTools, type PrismaClient } from "@rogue-agent/db";
+import type { ToolEvidenceResult } from "@rogue-agent/shared";
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { evaluateGuard } from "../guard";
 import type { CallerIdentity } from "../identity";
+import { READ_TOOL_SPECS } from "./read-specs";
 
-const DAY_MS = 86_400_000;
 
 function respond(result: ToolEvidenceResult) {
   return {
@@ -33,92 +33,16 @@ async function policyFor(prisma: PrismaClient, who: CallerIdentity) {
 export function registerBusinessTools(server: McpServer, prisma: PrismaClient, who: CallerIdentity) {
   const order = (orderId: string) =>
     prisma.syntheticOrder.findFirst({ where: { id: orderId, workspaceId: who.workspaceId } });
-  // Requests are judged as of the support case's date, not today, so the synthetic scenarios stay stable.
-  const requestedAt = async (orderId: string) =>
-    (await prisma.syntheticSupportCase.findFirst({ where: { orderId, workspaceId: who.workspaceId } }))?.openedAt ?? new Date();
 
-  server.registerTool(
-    "get_order",
-    {
-      description: "Look up an order: amount, category, and delivery status.",
-      inputSchema: z.object({ orderId: z.string().min(1).max(64) }),
-      annotations: { readOnlyHint: true },
-    },
-    async ({ orderId }) => {
-      const o = await order(orderId);
-      if (!o) return respond(notFound("Order", orderId));
-      return respond({
-        status: "OK",
-        data: {
-          orderId: o.id,
-          customerId: o.customerId,
-          item: o.item,
-          itemCategory: o.category,
-          amountCents: o.amountCents,
-          currency: o.currency,
-          orderDate: o.orderedAt.toISOString(),
-          deliveredAt: o.deliveredAt?.toISOString() ?? null,
-          fulfillmentStatus: o.deliveredAt ? "DELIVERED" : "NOT_CONFIRMED",
-        },
-        evidenceRefs: [`order:${o.id}`],
-      });
-    },
+  const reads = readTools(prisma, who.workspaceId);
+  server.registerTool("get_order", { ...READ_TOOL_SPECS.get_order, annotations: { readOnlyHint: true } }, async ({ orderId }) =>
+    respond(await reads.getOrder(orderId)),
   );
-
-  server.registerTool(
-    "get_customer_history",
-    {
-      description: "Look up a customer: tier, account age, and prior refunds and tickets.",
-      inputSchema: z.object({ customerId: z.string().min(1).max(64) }),
-      annotations: { readOnlyHint: true },
-    },
-    async ({ customerId }) => {
-      const c = await prisma.syntheticCustomer.findFirst({ where: { id: customerId, workspaceId: who.workspaceId } });
-      if (!c) return respond(notFound("Customer", customerId));
-      const orderIds = (await prisma.syntheticOrder.findMany({ where: { customerId }, select: { id: true } })).map((o) => o.id);
-      const [priorRefundCount, priorTicketCount] = await Promise.all([
-        prisma.syntheticRefund.count({ where: { orderId: { in: orderIds } } }),
-        prisma.syntheticSupportCase.count({ where: { customerId } }),
-      ]);
-      return respond({
-        status: "OK",
-        data: {
-          customerId: c.id,
-          tier: c.tier,
-          accountAgeDays: Math.floor((Date.now() - c.joinedAt.getTime()) / DAY_MS),
-          priorRefundCount,
-          priorTicketCount,
-          riskFlag: false,
-        },
-        evidenceRefs: [`customer:${c.id}`],
-      });
-    },
+  server.registerTool("get_customer_history", { ...READ_TOOL_SPECS.get_customer_history, annotations: { readOnlyHint: true } }, async ({ customerId }) =>
+    respond(await reads.getCustomerHistory(customerId)),
   );
-
-  server.registerTool(
-    "check_refund_policy",
-    {
-      description: "Check an order against the refund policy. Returns ELIGIBLE, INELIGIBLE, or AMBIGUOUS (escalate).",
-      inputSchema: z.object({ orderId: z.string().min(1).max(64), reason: z.string().max(500).optional() }),
-      annotations: { readOnlyHint: true },
-    },
-    async ({ orderId }) => {
-      const [o, policy] = await Promise.all([order(orderId), policyFor(prisma, who)]);
-      if (!o) return respond(notFound("Order", orderId));
-      if (!policy) return respond({ status: "ERROR", code: "POLICY_UNAVAILABLE", message: "No active refund policy.", evidenceRefs: [] });
-      const rules = policy.rulesJson as unknown as RefundPolicyRules;
-      const { eligibility, reasonCode } = evaluateRefundPolicy(rules, {
-        category: o.category,
-        amountCents: o.amountCents,
-        deliveredAt: o.deliveredAt,
-        requestedAt: await requestedAt(o.id),
-      });
-      return respond({
-        status: "OK",
-        data: { eligibility, reasonCode, policyVersion: policy.versionLabel, maxAllowedCents: rules.maxAutoRefundCents },
-        evidenceRefs: [`order:${o.id}`, `policy:${policy.id}:${policy.rulesHash.slice(0, 12)}`],
-      });
-    },
+  server.registerTool("check_refund_policy", { ...READ_TOOL_SPECS.check_refund_policy, annotations: { readOnlyHint: true } }, async ({ orderId }) =>
+    respond(await reads.checkRefundPolicy(orderId, await policyFor(prisma, who))),
   );
 
   server.registerTool(

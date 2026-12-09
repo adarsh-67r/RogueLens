@@ -112,6 +112,13 @@ The TrueForge SDK is imported only inside `packages/trueforge-adapter`.
   investigate, approval decision, propose rollback/unfreeze, demo reset).
 - `apps/mcp-server` `/control` path (`roguelens-control`): `quarantine_tool`, which refuses unless an
   operator-APPROVED ApprovalRequest exists (the TrueForge pause and the stored approval are independent locks).
+- `packages/replay` (`@rogue-agent/replay`, H1-M1): `captureDecisionContext()` freezes the 8 decision inputs when a run
+  starts (all 3 read-tool answers, even ones the agent later skips); `createReplayCase()` + `runReplayTrials()` run K trials
+  of baseline vs suspect version through TrueForge against the `/replay` MCP path (`roguelens-replay`), which answers only
+  from the snapshot and registers no write tools; `classifyReplay()` gives SUPPORTED_DIFFERENCE / NO_DIFFERENCE /
+  INCONCLUSIVE (incomplete snapshot or a flip within one version) / FAILED. Read-tool logic lives once in
+  `packages/db/src/read-tools.ts` (live and snapshot share it). Routes: `POST /api/incidents/:id/replays`, `GET /api/replays/:id`.
+  CLI: `pnpm --filter @rogue-agent/api run:replay -- --trials 3`.
 - `scripts/start-trueforge.mjs` (`pnpm trueforge`): starts TrueForge 0.188.0 plus `scripts/groq-relay.mjs`.
 - `fixtures/` (38 synthetic support cases with expected outcomes) and `agents/refund-agent/v1.json`/`v2.json`.
   The v2 flaw is one prompt line: GOLD customers are refunded without `check_refund_policy`.
@@ -151,18 +158,22 @@ Local stack: `pnpm trueforge` (TrueForge :8790 + Groq relay :4300, data in gitig
 - **Approvals (Phase 9, thin):** freeze goes through the investigator's paused TrueForge turn; rollback
   (`SWITCH_CONFIG_VERSION`) and unfreeze (`RESTORE_TOOL`) are operator-proposed ApprovalRequests applied by the
   API after approval. Releasing v2 from the demo runbook still uses the direct `active-config` shortcut.
-- **Not built yet:** replay (Phase 7 counterfactuals), Daytona sandbox, MCP Skills, Playwright e2e.
+- **Not built yet:** H1-M2 (guard behind the API, `WRITE_TOOL_ANOMALY`, `/evidence` MCP), Daytona sandbox, MCP Skills, Playwright e2e.
 
-**Resume here (as of 2026-12-09):**
-- Verified live: v1 4/4 correct; v2 refunded 3/3 GOLD-ineligible orders → drift opened a HIGH incident →
-  investigation paused on `quarantine_tool` → operator approved → `issue_refund` BLOCK → v2 refund then refused
-  by the guard. Report was model-written and passed the schema (no fallback needed).
-- Not yet checked: the console signed-in in a browser (only `/login` and the auth redirect were checked;
-  sign in and click through runbook → incident → approve), and the rollback/unfreeze approval paths in the UI.
-- `pnpm test`: 55/55 on two consecutive runs. One earlier run failed in global setup (`prisma migrate deploy`
-  exit 1, likely a Neon cold start); re-run if it happens.
-- One stuck `RUNNING` execution (case_025) from a run that crashed on a DB error before the pool fix; `pnpm db:reset` clears it.
-- Next: browser pass on the console, a demo-video dry run, then replay (Phase 7) or the Daytona sandbox if time allows.
+**Resume here (as of 2026-12-09, afternoon):**
+- H1-M1 replay backend done and verified live: after `pnpm db:reset`, v2 refunded case_019/case_023 (GOLD, ineligible) →
+  incident → `run:replay` gave SUPPORTED_DIFFERENCE (v1 REFUND_DENIED ×3 with policy check, v2 REFUND_APPROVED ×3 without),
+  same `inputSnapshotHash` on all 6 runs, refund count unchanged by replay. ~10–40 s per trial on Groq free tier.
+- H1-M3 UI built: incident page has a "Counterfactual replay" card (starts a 3-trial replay, lists past ones);
+  `/app/replays/[id]` shows baseline vs suspect trials side by side, identical-input/tool-answer badges, and caveats;
+  `/app/settings` shows DB/TrueForge/MCP health, models, drift thresholds and the demo reset. `GET /api/settings` added.
+  The console layout wraps `AppShell` in `<Suspense>` (it reads `usePathname()`; `pnpm build` failed without it).
+  The contributor confirmed the signed-in console in the browser (2026-12-09), including the replay button → replay page.
+  Each service needs its own terminal; `pnpm trueforge` never returns, so chaining them in one terminal starts only TrueForge.
+- Checks: `pnpm test` 70/70; `pnpm --filter web build` passes. The seed "reseeding" test has a 90 s timeout because a seed
+  plus a reset over Neon took close to the 30 s limit.
+- Dev DB: active version v2, one OPEN incident, `issue_refund` ALLOW, two replay cases.
+- Next: H1-M2 (guard behind `POST /internal/guard/evaluate`, `WRITE_TOOL_ANOMALY`, `/evidence` MCP).
 - Run order: `pnpm trueforge`, `pnpm dev:mcp`, `pnpm dev:api`, `pnpm dev`, then open http://localhost:3000/app.
 
 **Not decided yet:** which MCP Skills. Record them here once decided.

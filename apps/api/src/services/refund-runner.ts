@@ -1,4 +1,5 @@
 import type { PrismaClient } from "@rogue-agent/db";
+import { captureDecisionContext, REPLAY_MCP_SERVER } from "@rogue-agent/replay";
 import { AppError } from "@rogue-agent/shared";
 import { runDriftDetection } from "./drift-detector";
 import { createFlightRecorder } from "./flight-recorder";
@@ -22,6 +23,14 @@ export async function registerBusinessMcp() {
     name: BUSINESS_MCP_SERVER,
     url: url.toString(),
     description: "RogueLens synthetic store: orders, customers, refund policy, refunds, escalations.",
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  // Same server, fixture-only path: replays reach read tools answered from a frozen snapshot, never write tools.
+  url.pathname = "/replay";
+  await registerRemoteMcpServer({
+    name: REPLAY_MCP_SERVER,
+    url: url.toString(),
+    description: "RogueLens replay: read-only refund tools answered from a captured decision snapshot.",
     headers: { Authorization: `Bearer ${token}` },
   });
 }
@@ -82,6 +91,11 @@ export async function startRefundExecution(prisma: PrismaClient, tf: TrueForgeAd
       where: { id: execution.id },
       data: { status: "FAILED", errorCode: code, errorMessage: message.slice(0, 1000), completedAt: new Date() },
     });
+
+  // Freeze the decision's inputs before the agent can act on them. Losing the snapshot only costs replay.
+  await captureDecisionContext(prisma, execution).catch((err) =>
+    console.warn(`[replay] snapshot capture failed for ${execution.id}: ${err instanceof Error ? err.message : err}`),
+  );
 
   try {
     const { sessionId } = await tf.createSession({

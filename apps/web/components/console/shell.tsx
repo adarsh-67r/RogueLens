@@ -13,6 +13,7 @@ const NAV = [
   { href: "/app/incidents", label: "Incidents", count: (p: Pulse) => p.openIncidents.length },
   { href: "/app/approvals", label: "Approvals", count: (p: Pulse) => p.pendingApprovals },
   { href: "/app/audit", label: "Audit log" },
+  { href: "/app/settings", label: "Settings" },
 ];
 
 export function AppShell({ children }: { children: ReactNode }) {

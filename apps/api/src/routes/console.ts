@@ -98,6 +98,7 @@ export async function consoleRoutes(instance: FastifyInstance) {
         investigations: { orderBy: { startedAt: "desc" }, include: { steps: { orderBy: { specialistRole: "asc" } } } },
         approvals: { orderBy: { createdAt: "desc" } },
         blastRadius: { orderBy: { computedAt: "desc" }, take: 1 },
+        replayCases: { orderBy: { createdAt: "desc" }, select: { id: true, resultClass: true, sourceExecutionId: true, interventionSummary: true, createdAt: true } },
       },
     });
     if (!incident) throw notFound("Incident");
@@ -107,6 +108,40 @@ export async function consoleRoutes(instance: FastifyInstance) {
       db.historicalIncidentMemory.findMany({ where: { workspaceId: incident.workspaceId, incidentId: { not: incident.id } }, take: 3, orderBy: { createdAt: "desc" } }),
     ]);
     return { incident, controls, suspect, memory };
+  });
+
+  /** One replay: both versions' trials side by side, with the snapshot it ran on and its caveats. */
+  app.get("/api/replays/:id", { schema: { params: Id } }, async (req) => {
+    const replay = await db.replayCase.findFirst({
+      where: { id: req.params.id, workspaceId: req.operator!.workspaceId },
+      include: { runs: { orderBy: [{ trialNumber: "asc" }, { executedAt: "asc" }] } },
+    });
+    if (!replay) throw notFound("Replay");
+    const [versions, context, source] = await Promise.all([
+      db.configVersion.findMany({ where: { id: { in: [replay.baselineConfigVersionId, replay.variantConfigVersionId] } }, select: { id: true, versionLabel: true, versionNumber: true } }),
+      db.capturedDecisionContext.findUnique({ where: { id: replay.contextId }, select: { id: true, snapshotHash: true, isComplete: true, missingFields: true, capturedAt: true, taskInputSnapshot: true } }),
+      db.execution.findUnique({ where: { id: replay.sourceExecutionId }, select: { id: true, taskId: true, startedAt: true, decisions: { select: { decisionType: true } } } }),
+    ]);
+    return { replay, versions, context, source, running: !replay.resultClass };
+  });
+
+  /** Detector thresholds, models and runtime reachability. Secrets never leave the server. */
+  app.get("/api/settings", async (req) => {
+    const workspaceId = req.operator!.workspaceId;
+    const mcpUrl = new URL(process.env.MCP_SERVER_URL ?? "http://localhost:4100/mcp");
+    mcpUrl.hostname = "127.0.0.1";
+    // Any HTTP answer (401 without the bearer) means the server is up.
+    const mcp = await fetch(mcpUrl, { method: "POST", signal: AbortSignal.timeout(2000) }).then(() => "ok" as const, () => "down" as const);
+    const baselines = await db.behaviouralBaseline.findMany({
+      where: { workspaceId }, orderBy: { validFrom: "desc" },
+      include: { agent: { select: { name: true } }, configVersion: { select: { versionLabel: true } } },
+    });
+    return {
+      demoMode: process.env.DEMO_MODE === "true",
+      mcp,
+      models: { agent: process.env.GROQ_MODEL_ID ?? "openai/gpt-oss-20b", investigator: process.env.GROQ_INVESTIGATOR_MODEL_ID ?? "openai/gpt-oss-120b" },
+      baselines,
+    };
   });
 
   app.get("/api/approvals", async (req) => ({
