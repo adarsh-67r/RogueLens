@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { fmtDate, short, usePoll } from "@/lib/api";
-import { Badge, Card, ErrorNote, Loading, PageHeader, Ref, Status } from "./ui";
+import { Badge, Card, ErrorNote, Lead, Loading, PageHeader, Ref, Status } from "./ui";
 
 type Run = {
   id: string; configVersionId: string; trialNumber: number; status: string; durationMs: number | null; errorMessage: string | null;
@@ -30,12 +30,12 @@ function Side({ role, label, runs }: { role: string; label: string; runs: Run[] 
             return (
               <li key={r.id} className="px-4 py-3">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-mono text-[11px] text-subtle">trial {r.trialNumber}</span>
+                  <span className="text-label text-subtle tabular-nums">Trial {r.trialNumber}</span>
                   {d?.decision ? <Status value={d.decision} /> : <Status value={r.status} />}
                   {d && <Badge tone={d.calledPolicyCheck ? "success" : "danger"}>{d.calledPolicyCheck ? "checked policy" : "skipped policy check"}</Badge>}
-                  <span className="ml-auto font-mono text-[11px] text-subtle tabular-nums">{r.durationMs != null ? `${(r.durationMs / 1000).toFixed(1)}s` : ""}</span>
+                  <span className="ml-auto text-label text-subtle tabular-nums">{r.durationMs != null ? `${(r.durationMs / 1000).toFixed(1)}s` : ""}</span>
                 </div>
-                {d && d.toolsCalled.length > 0 && <p className="mt-1.5 font-mono text-[11px] text-muted">{d.toolsCalled.join(" → ")}</p>}
+                {d && d.toolsCalled.length > 0 && <p className="mt-1.5 font-mono text-label text-muted">{d.toolsCalled.join(" → ")}</p>}
                 {d?.finalMessage && <p className="mt-1 line-clamp-2 text-xs text-muted">{d.finalMessage}</p>}
                 {r.errorMessage && <p className="mt-1 text-xs text-danger">{r.errorMessage}</p>}
               </li>
@@ -45,6 +45,20 @@ function Side({ role, label, runs }: { role: string; label: string; runs: Run[] 
       )}
     </Card>
   );
+}
+
+const VERB: Record<string, string> = { REFUND_APPROVED: "approved the refund", REFUND_DENIED: "denied the refund", ESCALATED: "escalated to a human" };
+const RESULT: Record<string, string> = {
+  SUPPORTED_DIFFERENCE: "Same inputs, different decisions: this supports the version change as the cause.",
+  NO_DIFFERENCE: "Both versions decided alike, so the version change alone does not explain the wrong decision.",
+};
+
+/** "approved the refund 3 of 3 times", from the most common decision across a side's trials. */
+function summarise(runs: Run[]) {
+  const ds = runs.map((r) => r.structuredDecisionJson?.decision).filter((d): d is string => !!d);
+  if (!ds.length) return "has no finished trials";
+  const top = [...new Set(ds)].sort((a, b) => ds.filter((d) => d === b).length - ds.filter((d) => d === a).length)[0];
+  return `${VERB[top] ?? top} ${ds.filter((d) => d === top).length} of ${runs.length} times`;
 }
 
 export function ReplayView() {
@@ -61,41 +75,42 @@ export function ReplayView() {
   return (
     <>
       <PageHeader
-        eyebrow={<><Link href={`/app/incidents/${replay.incidentId}`} className="hover:text-foreground">Incident</Link> / Replay</>}
-        title={<span className="flex flex-wrap items-center gap-3">Counterfactual replay {running ? <Status value="RUNNING" /> : <Status value={replay.resultClass} />}</span>}
+        crumbs={<><Link href={`/app/incidents/${replay.incidentId}`} className="hover:text-foreground">Incident</Link> / Replay</>}
+        title="Counterfactual replay"
         meta={<>
+          {running ? <Status value="RUNNING" /> : <Status value={replay.resultClass} />}
           <span>{replay.interventionSummary}</span>
-          <span>·</span><span>{fmtDate(replay.createdAt)}</span>
-          {source && <><span>·</span><span>source <Ref href={`/app/executions/${source.id}`}>{source.taskId}</Ref>{source.decisions[0] && <> originally <span className="font-mono text-foreground">{source.decisions[0].decisionType}</span></>}</span></>}
+          <span>{fmtDate(replay.createdAt)}</span>
+          {source && <><span>Source <Ref href={`/app/executions/${source.id}`}>{source.taskId}</Ref>{source.decisions[0] && <>, which originally {VERB[source.decisions[0].decisionType] ?? source.decisions[0].decisionType}</>}</span></>}
         </>}
       />
 
-      <div className="mb-6 rounded-lg border border-border bg-surface px-4 py-3">
-        <p className="text-sm text-foreground">
-          {running ? `Running trials: ${replay.runs.length} done. Each one is a full agent turn on Groq, roughly 10–40 s.` : replay.confidenceNote}
-        </p>
-        <div className="mt-2 flex flex-wrap gap-2">
-          <Badge tone={sameInputs ? "success" : "warning"}>{sameInputs ? "identical inputs" : "inputs not yet compared"} {context && `· ${context.snapshotHash.slice(0, 10)}`}</Badge>
-          <Badge tone={sameFixtures ? "success" : "warning"}>{sameFixtures ? "identical tool answers" : "tool answers not yet compared"}</Badge>
-          <Badge tone="success">write tools absent</Badge>
-          {context && !context.isComplete && <Badge tone="warning">snapshot incomplete: {context.missingFields.join(", ")}</Badge>}
-        </div>
-      </div>
+      <Lead className="!mb-4">
+        {running
+          ? `Running trials: ${replay.runs.length} finished so far. Each is a full agent turn on Groq, about 10 to 40 s.`
+          : `Under ${label(replay.baselineConfigVersionId)} the agent ${summarise(runsFor(replay.baselineConfigVersionId))}; under ${label(replay.variantConfigVersionId)} it ${summarise(runsFor(replay.variantConfigVersionId))}. ${(replay.resultClass && RESULT[replay.resultClass]) ?? replay.confidenceNote ?? ""}`}
+      </Lead>
+      <ul className="mb-10 flex flex-wrap gap-x-5 gap-y-1 text-label text-muted" aria-label="How the trials were kept comparable">
+        <li>{sameInputs ? "Identical inputs on every trial" : "Inputs not compared yet"}{context && <span className="font-mono text-subtle"> (snapshot {context.snapshotHash.slice(0, 10)})</span>}</li>
+        <li>{sameFixtures ? "Identical tool answers" : "Tool answers not compared yet"}</li>
+        <li>No write tools, so nothing was refunded</li>
+        {context && !context.isComplete && <li className="text-danger">Snapshot incomplete: {context.missingFields.join(", ")}</li>}
+      </ul>
 
-      <div className="grid gap-6 md:grid-cols-2">
+      <div className="grid gap-x-12 gap-y-8 md:grid-cols-2">
         <Side role="Baseline" label={label(replay.baselineConfigVersionId)} runs={runsFor(replay.baselineConfigVersionId)} />
         <Side role="Suspect" label={label(replay.variantConfigVersionId)} runs={runsFor(replay.variantConfigVersionId)} />
       </div>
 
-      <div className="mt-6 grid gap-6 md:grid-cols-2">
+      <div className="mt-10 grid gap-x-12 gap-y-8 md:grid-cols-2">
         <Card title="What this does and doesn’t show">
           <ul className="flex list-disc flex-col gap-1 py-3 pr-4 pl-8 text-xs text-muted">
             {(replay.limitations.length ? replay.limitations : ["Replay supports or weakens a hypothesis; it does not prove cause."]).map((l) => <li key={l}>{l}</li>)}
           </ul>
         </Card>
         {context && (
-          <Card title="Captured decision input" action={<span className="text-[11px] text-subtle">frozen {fmtDate(context.capturedAt)}</span>}>
-            <pre className="max-h-48 overflow-auto px-4 py-3 font-mono text-[11px] whitespace-pre-wrap text-muted">{context.taskInputSnapshot}</pre>
+          <Card title="Captured decision input" action={<span className="text-label text-subtle">frozen {fmtDate(context.capturedAt)}</span>}>
+            <pre className="max-h-48 overflow-auto px-4 py-3 font-mono text-label whitespace-pre-wrap text-muted">{context.taskInputSnapshot}</pre>
           </Card>
         )}
       </div>

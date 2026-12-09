@@ -63,5 +63,6 @@ export const fmtTime = (iso: string | null | undefined) =>
   iso ? new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" }) : "—";
 export const fmtDate = (iso: string | null | undefined) =>
   iso ? new Date(iso).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "—";
-export const money = (cents: number) => `$${(cents / 100).toFixed(2)}`;
+// Every synthetic order is in INR (fixtures/orders.json), so amounts read in rupees.
+export const money = (cents: number) => new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR" }).format(cents / 100);
 export const short = (id: string | null | undefined, n = 8) => (id ? id.slice(0, n) : "—");

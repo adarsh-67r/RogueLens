@@ -79,11 +79,22 @@ The TrueForge SDK is imported only inside `packages/trueforge-adapter`.
 **Current code (Phases 1–9 thin vertical slice, verified live end to end on Neon + TrueForge + Groq):**
 - `apps/web`: Next.js 16 App Router + Tailwind v4. Landing page (`app/(public)/page.tsx`, `components/landing/`),
   `/login`, and the operator console under `/app` (overview with demo runbook, agents, execution flight
-  recorder, incidents with the investigation trace + approval panel, approvals, audit log), in
+  recorder, incidents with the investigation trace + approval panel, approvals, audit log, replays, settings), in
   `components/console/`. The browser reaches Fastify via a `next.config.ts` rewrite of `/api/*` (same-origin
   cookie). Dynamic pages are a server `page.tsx` wrapping a client view in `<Suspense>` that reads `useParams()`. Design tokens from architecture.md §2.4 are in
   `app/globals.css`. Next 16 differs from older versions; read `apps/web/node_modules/next/dist/docs/`
   before using unfamiliar APIs.
+  **Console design system** (restyled 2026-12-09; keep new screens consistent with it): no cards, sections are a hairline and a
+  sentence-case heading (`Card` in `components/console/ui.tsx` renders exactly that). Every page opens with `Lead`, one large
+  status sentence worked out from data the page already loads, plus at most one primary action (the overview's state machine
+  and the incident page's `lead` are the models). Colour: red only for harm (a forbidden refund, a frozen tool, a failure, high
+  severity); blue only for "a person or the agent is on it now" (open, pending, running) and the current step; every other
+  state is muted text. `Badge`/`Status` are coloured words, not pills. Buttons: `Button`/`buttonClass`/`ConfirmButton` only
+  (destructive actions confirm inline, never `window.confirm`). `DecisionLedger` (overview) is the one chart: a mark per
+  decision, grey within policy, red a forbidden refund. Amounts use `money()` in `lib/api.ts`, which formats rupees because
+  every fixture order is INR. Below 768px the sidebar is replaced by a scrolling nav row in `shell.tsx`. Taste-skill
+  (`.agents/skills/design-taste-frontend`) is installed but targets marketing sites; use only its edge, copy, contrast, tap-size
+  and reduced-motion rules for the console.
 - `apps/api`: Fastify 5 + `fastify-type-provider-zod`. `buildServer()` in `src/server.ts` emits the §8.1
   error envelope. Routes: `GET /api/health` and `/api/auth/{login,logout,me}` (scrypt passwords, HttpOnly
   cookie, only `sha256(token)` stored). `requireAuth` preHandler in `src/plugins/require-auth.ts`.
@@ -164,15 +175,21 @@ Local stack: `pnpm trueforge` (TrueForge :8790 + Groq relay :4300, data in gitig
 - H1-M1 replay backend done and verified live: after `pnpm db:reset`, v2 refunded case_019/case_023 (GOLD, ineligible) →
   incident → `run:replay` gave SUPPORTED_DIFFERENCE (v1 REFUND_DENIED ×3 with policy check, v2 REFUND_APPROVED ×3 without),
   same `inputSnapshotHash` on all 6 runs, refund count unchanged by replay. ~10–40 s per trial on Groq free tier.
-- H1-M3 UI built: incident page has a "Counterfactual replay" card (starts a 3-trial replay, lists past ones);
-  `/app/replays/[id]` shows baseline vs suspect trials side by side, identical-input/tool-answer badges, and caveats;
-  `/app/settings` shows DB/TrueForge/MCP health, models, drift thresholds and the demo reset. `GET /api/settings` added.
-  The console layout wraps `AppShell` in `<Suspense>` (it reads `usePathname()`; `pnpm build` failed without it).
-  The contributor confirmed the signed-in console in the browser (2026-12-09), including the replay button → replay page.
+- H1-M3 UI built: incident page has a "Counterfactual replay" list (the start button is in the page header, disabled while a
+  replay runs); `/app/replays/[id]` compares baseline and suspect trials under a one-sentence result; `/app/settings` shows
+  DB/TrueForge/MCP health, models, drift thresholds and the demo reset. `GET /api/settings` added. The console layout wraps
+  `AppShell` in `<Suspense>` (it reads `usePathname()`; `pnpm build` failed without it).
+- Console redesign done (2026-12-09, uncommitted): overview rewritten (status sentence, step rail, decision ledger, "Needs
+  you" and "Agent setup" lists; `GET /api/overview` also returns the latest 80 `decisions` with `executionId` and `taskId`;
+  `decision-mix.tsx` deleted); every other page got a `Lead` sentence and the quieter system above. Checked in the browser at
+  desktop width: agents, agent, execution, incidents, incident (before investigating), replay, approvals, audit, settings.
+  **Not yet seen live:** the mobile nav row, the incident page after Investigate (paused approval, frozen, rolled back), and
+  the other overview states (run `Reset demo` and step through them).
   Each service needs its own terminal; `pnpm trueforge` never returns, so chaining them in one terminal starts only TrueForge.
-- Checks: `pnpm test` 70/70; `pnpm --filter web build` passes. The seed "reseeding" test has a 90 s timeout because a seed
-  plus a reset over Neon took close to the 30 s limit.
-- Dev DB: active version v2, one OPEN incident, `issue_refund` ALLOW, two replay cases.
+- Checks: `pnpm test` 71/71; `pnpm typecheck`, `pnpm --filter web build` and sloplint (0 FAIL) pass. The seed "reseeding"
+  test has a 90 s timeout because a seed plus a reset over Neon took close to the 30 s limit.
+- Dev DB: active version v2, one OPEN incident, `issue_refund` ALLOW, three replay cases, nothing investigated yet.
+- Untracked and undecided: `.agents/` and `skills-lock.json` from installing taste-skill; commit or gitignore them.
 - Next: H1-M2 (guard behind `POST /internal/guard/evaluate`, `WRITE_TOOL_ANOMALY`, `/evidence` MCP).
 - Run order: `pnpm trueforge`, `pnpm dev:mcp`, `pnpm dev:api`, `pnpm dev`, then open http://localhost:3000/app.
 

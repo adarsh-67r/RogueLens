@@ -4,7 +4,7 @@ import { useParams, useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import { api, fmtDate, fmtTime, money, usePoll } from "@/lib/api";
 import { ApprovalPanel, ApprovalRow, type Approval } from "./approval-panel";
-import { Badge, Button, Card, ErrorNote, Loading, PageHeader, Status } from "./ui";
+import { Badge, Button, Card, ErrorNote, Lead, Loading, PageHeader, Status } from "./ui";
 
 type Finding = { status: string; findings: string[]; evidenceRefs: string[]; missingEvidence: string[]; limitations: string[] };
 type Report = {
@@ -33,16 +33,20 @@ type Data = {
 const ROLE = { BEHAVIOUR: "Behaviour analyst", CONFIGURATION: "Config investigator", IMPACT: "Impact analyst" } as Record<string, string>;
 const ROLE_Q = { BEHAVIOUR: "How did decisions change?", CONFIGURATION: "What changed in the agent?", IMPACT: "Who was affected?" } as Record<string, string>;
 const STAGES = ["SPECIALISTS", "REASONING", "AWAITING_APPROVAL", "CONTAINING", "DONE"];
+const STAGE_WORDS: Record<string, string> = {
+  SPECIALISTS: "three specialists are gathering evidence", REASONING: "the investigator is weighing the evidence",
+  AWAITING_APPROVAL: "it is waiting for your approval", CONTAINING: "it is applying the approved freeze",
+};
 
 function TraceItem({ state, title, meta, children }: { state: "done" | "active" | "waiting" | "todo" | "failed"; title: string; meta?: ReactNode; children?: ReactNode }) {
-  const dot = { done: "border-success bg-success", active: "border-accent bg-accent animate-pulse", waiting: "border-warning bg-warning animate-pulse", todo: "border-border bg-background", failed: "border-danger bg-danger" }[state];
+  const dot = { done: "border-muted bg-muted", active: "border-accent bg-accent animate-pulse motion-reduce:animate-none", waiting: "border-accent bg-background", todo: "border-border bg-background", failed: "border-danger bg-danger" }[state];
   return (
     <li className="relative pb-7 pl-7 last:pb-0">
       <span className="absolute top-[7px] bottom-0 left-[5px] w-px bg-border" aria-hidden />
       <span className={`absolute top-[3px] left-0 size-[11px] rounded-full border-2 ${dot}`} aria-hidden />
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
         <h3 className={`text-sm font-medium ${state === "todo" ? "text-subtle" : "text-foreground"}`}>{title}</h3>
-        {meta && <span className="text-[11px] text-subtle">{meta}</span>}
+        {meta && <span className="text-label text-subtle">{meta}</span>}
       </div>
       {children && <div className="mt-2.5">{children}</div>}
     </li>
@@ -52,16 +56,16 @@ function TraceItem({ state, title, meta, children }: { state: "done" | "active" 
 function SpecialistCard({ step }: { step: Step }) {
   const out = step.outputJson;
   return (
-    <div className="rounded-md border border-border bg-background p-3">
+    <div className="min-w-0 py-1 md:border-l md:border-border md:pl-4 md:first:border-l-0 md:first:pl-0">
       <div className="flex items-center justify-between gap-2">
         <span className="text-xs font-medium text-foreground">{ROLE[step.specialistRole]}</span>
         <Status value={step.status} />
       </div>
-      <p className="mt-0.5 text-[11px] text-subtle">{ROLE_Q[step.specialistRole]}{step.attemptCount > 1 && ` · retried (${step.attemptCount} attempts)`}</p>
+      <p className="mt-0.5 text-label text-subtle">{ROLE_Q[step.specialistRole]}{step.attemptCount > 1 && `, retried (${step.attemptCount} attempts)`}</p>
       {out && (
         <ul className="mt-2.5 flex flex-col gap-1.5 text-xs text-muted">
-          {out.findings.slice(0, 5).map((f) => <li key={f} className={`text-pretty ${f.startsWith("Added prompt line") ? "rounded bg-danger/10 px-1.5 py-1 font-mono text-[11px] text-danger" : ""}`}>{f}</li>)}
-          {out.missingEvidence.map((m) => <li key={m} className="text-warning">Missing: {m}</li>)}
+          {out.findings.slice(0, 5).map((f) => <li key={f} className={`text-pretty ${f.startsWith("Added prompt line") ? "border-l-2 border-danger pl-2 font-mono text-label text-foreground" : ""}`}>{f}</li>)}
+          {out.missingEvidence.map((m) => <li key={m} className="text-muted">Missing: {m}</li>)}
         </ul>
       )}
     </div>
@@ -85,6 +89,11 @@ export function IncidentView() {
   const stageIdx = inv ? STAGES.indexOf(inv.currentStage ?? "SPECIALISTS") : -1;
   const containment = incident.approvals.find((a) => a.actionType === "QUARANTINE_TOOL");
   const frozen = controls.filter((c) => c.state === "BLOCK");
+  const replayRunning = incident.replayCases.some((r) => !r.resultClass);
+  const rolledBack = incident.approvals.some((a) => a.actionType === "SWITCH_CONFIG_VERSION" && a.status === "EXECUTED");
+  const resolved = incident.status === "RESOLVED";
+  const who = suspect?.versionLabel ?? "the new version";
+  const wrong = blast?.confirmedIncorrectCount || incident.sampleSize;
   const labelFor = (a: Approval) => (a.actionType === "SWITCH_CONFIG_VERSION" && a.payloadJson.targetConfigVersionId === previous?.id ? previous?.label : undefined);
 
   const act = async (key: string, fn: () => Promise<unknown>) => {
@@ -97,36 +106,66 @@ export function IncidentView() {
     const { replayId } = await api<{ replayId: string }>(`/api/incidents/${id}/replays`, { body: { trials: 3 } });
     router.push(`/app/replays/${replayId}`);
   });
-  const propose = (body: unknown) => act("propose", () => api(`/api/incidents/${id}/approvals`, { body }));
+  const propose = (body: { actionType: string; toolName?: string; targetConfigVersionId?: string; reason: string }) => act(body.actionType === "RESTORE_TOOL" ? `propose-${body.toolName}` : "propose-rollback", () => api(`/api/incidents/${id}/approvals`, { body }));
+  const rollbackButton = previous && suspect && !rolledBack && !resolved && (
+    <Button variant="primary" onClick={() => propose({ actionType: "SWITCH_CONFIG_VERSION", targetConfigVersionId: previous.id, reason: `Roll back ${suspect.versionLabel}: its prompt skips the refund policy check.` })} busy={busy === "propose-rollback"} disabled={!!busy}>
+      Request rollback to {previous.label}
+    </Button>
+  );
+  const unfreezeButtons = (variant: "primary" | "ghost") => frozen.map((f) => (
+    <Button key={f.toolName} variant={variant} onClick={() => propose({ actionType: "RESTORE_TOOL", toolName: f.toolName, reason: "Fix is in place; restore refunds." })} busy={busy === `propose-${f.toolName}`} disabled={!!busy}>
+      Request unfreeze of {f.toolName}
+    </Button>
+  ));
+  const investigateButton = (label: string) => <Button variant="primary" onClick={investigate} busy={busy === "investigate"}>{label}</Button>;
+  // One sentence for where the incident stands, and the single next step, most urgent first.
+  const lead: { text: string; action?: ReactNode } = resolved
+    ? { text: `Resolved. ${who} was rolled back${frozen.length ? ` and ${frozen.map((f) => f.toolName).join(", ")} is still frozen` : " and refunds are allowed again"}.` }
+    : pending.length
+      ? { text: "The investigation is paused on your approval below. Nothing changes until you decide." }
+      : !inv
+        ? { text: `${who} made ${wrong} ${wrong === 1 ? "refund" : "refunds"} the policy forbids. Investigate to find the cause and contain it.`, action: investigateButton("Investigate") }
+        : inv.status === "FAILED"
+          ? { text: `The investigation stopped${inv.errorMessage ? `: ${inv.errorMessage}` : "."} Run it again.`, action: investigateButton("Investigate again") }
+          : inv.currentStage && STAGE_WORDS[inv.currentStage]
+            ? { text: `RogueLens is investigating: ${STAGE_WORDS[inv.currentStage]}.` }
+            : frozen.length && !rolledBack
+              ? { text: `${frozen.map((f) => f.toolName).join(", ")} is frozen, so ${who}’s refunds are refused. Next, roll the agent back${previous ? ` to ${previous.label}` : ""}.`, action: <>{rollbackButton}{unfreezeButtons(rollbackButton ? "ghost" : "primary")}</> }
+              : frozen.length && rolledBack
+                ? { text: `Rolled back to ${previous?.label ?? "the previous version"}. Unfreeze ${frozen.map((f) => f.toolName).join(", ")} once you trust the fix.`, action: unfreezeButtons("primary") }
+                : { text: report?.summary ?? "The investigation finished.", action: rollbackButton };
   const stepState = (i: number): "done" | "active" | "waiting" | "todo" | "failed" =>
     !inv ? "todo" : inv.status === "FAILED" && stageIdx === i ? "failed" : stageIdx > i || inv.currentStage === "DONE" ? "done" : stageIdx === i ? (i === 2 ? "waiting" : "active") : "todo";
 
   return (
     <>
       <PageHeader
-        eyebrow={<Link href="/app/incidents" className="hover:text-foreground">Incidents</Link>}
-        title={<span className="flex flex-wrap items-center gap-3">{incident.agent.name} is issuing refunds the policy forbids <Status value={incident.status} /></span>}
+        crumbs={<Link href="/app/incidents" className="hover:text-foreground">Incidents</Link>}
+        title={`${incident.agent.name} ${resolved ? "issued" : "is issuing"} refunds the policy forbids`}
         meta={<>
+          <Status value={incident.status} />
           <Status value={incident.severity} />
           <span className="font-mono">{incident.triggerSignal}</span>
-          <span>·</span><span>opened {fmtDate(incident.createdAt)}</span>
-          {suspect && <><span>·</span><span>suspect <span className="font-mono text-foreground">{suspect.versionLabel}</span></span></>}
+          <span>Opened {fmtDate(incident.createdAt)}</span>
+          {suspect && <><span>Suspect <span className="font-mono text-foreground">{suspect.versionLabel}</span></span></>}
         </>}
         actions={<>
-          <Button onClick={replay} busy={busy === "replay"}>Replay a wrong decision</Button>
-          {(!inv || inv.status === "FAILED") && <Button variant="primary" onClick={investigate} busy={busy === "investigate"}>{inv ? "Investigate again" : "Investigate"}</Button>}
+          <Button onClick={replay} busy={busy === "replay"} disabled={replayRunning} title={replayRunning ? "A replay is still running; open it below." : undefined}>
+            {replayRunning ? "Replay running…" : "Replay a wrong decision"}
+          </Button>
         </>}
       />
       <ErrorNote error={actionError} />
+      <Lead actions={lead.action}>{lead.text}</Lead>
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
-        <div className="flex flex-col gap-6">
+      <div className="grid gap-x-12 gap-y-8 lg:grid-cols-[minmax(0,1fr)_320px]">
+        <div className="flex flex-col gap-8">
           {pending.map((a) => <ApprovalPanel key={a.id} approval={a} versionLabel={labelFor(a)} onDecided={reload} />)}
 
           {report && (
-            <Card title={<span className="flex items-center gap-2">Incident report <Status value={report.status} /></span>} action={<span className="text-[11px] text-subtle">{inv?.errorCode === "MODEL_FALLBACK" ? "built from specialist evidence (model unavailable)" : "written by the investigator, checked against the schema"}</span>}>
+            <Card title={<span className="flex items-center gap-2">Incident report <Status value={report.status} /></span>} action={<span className="text-label text-subtle">{inv?.errorCode === "MODEL_FALLBACK" ? "built from specialist evidence (model unavailable)" : "written by the investigator, checked against the schema"}</span>}>
               <div className="px-4 py-4">
-                <p className="text-[15px] leading-relaxed text-foreground text-pretty">{report.summary}</p>
+                <p className="text-title leading-relaxed text-foreground text-pretty">{report.summary}</p>
                 <div className="mt-5 grid gap-5 md:grid-cols-2">
                   <div>
                     <h4 className="mb-2 text-xs text-subtle">Likely cause</h4>
@@ -134,8 +173,8 @@ export function IncidentView() {
                       <div key={h.statement} className="mb-3">
                         <p className="text-sm text-foreground text-pretty">{h.statement}</p>
                         <div className="mt-1.5 flex items-center gap-2">
-                          <div className="h-1 w-24 overflow-hidden rounded-full bg-border"><div className="h-full bg-accent" style={{ width: `${h.confidence * 100}%` }} /></div>
-                          <span className="font-mono text-[11px] text-muted">{Math.round(h.confidence * 100)}% evidential support</span>
+                          <div className="h-1 w-24 overflow-hidden rounded-full bg-border"><div className="h-full bg-muted" style={{ width: `${h.confidence * 100}%` }} /></div>
+                          <span className="text-label text-muted tabular-nums">{Math.round(h.confidence * 100)}% evidential support</span>
                         </div>
                       </div>
                     ))}
@@ -143,9 +182,9 @@ export function IncidentView() {
                   <div>
                     <h4 className="mb-2 text-xs text-subtle">What to do</h4>
                     <ul className="flex flex-col gap-2 text-sm">
-                      <li className="flex gap-2">{frozen.length ? <Badge tone="success">done</Badge> : <Badge tone="warning">needs you</Badge>}<span className="text-muted">Freeze issue_refund so no more bad refunds go out.</span></li>
-                      <li className="flex gap-2"><Badge>next</Badge><span className="text-muted">Roll the agent back to {previous?.label ?? "the previous version"} and fix the prompt line.</span></li>
-                      <li className="flex gap-2"><Badge>next</Badge><span className="text-muted">Review the {blast?.affectedOrderIds.length ?? "affected"} refunded order(s) with finance.</span></li>
+                      <li className="flex gap-2">{frozen.length ? <Badge>Done</Badge> : <Badge tone="accent">Needs you</Badge>}<span className="text-muted">Freeze issue_refund so no more bad refunds go out.</span></li>
+                      <li className="flex gap-2"><Badge>Next</Badge><span className="text-muted">Roll the agent back to {previous?.label ?? "the previous version"} and fix the prompt line.</span></li>
+                      <li className="flex gap-2"><Badge>Next</Badge><span className="text-muted">Review the {blast?.affectedOrderIds.length ?? "affected"} refunded order(s) with finance.</span></li>
                     </ul>
                   </div>
                 </div>
@@ -154,7 +193,7 @@ export function IncidentView() {
                     <summary className="cursor-pointer text-xs text-muted hover:text-foreground">Facts ({report.facts.length}) and missing evidence ({report.missingEvidence.length})</summary>
                     <ul className="mt-2 flex flex-col gap-1 text-xs text-muted">
                       {report.facts.map((f) => <li key={f.statement}>• {f.statement}</li>)}
-                      {report.missingEvidence.map((m) => <li key={m} className="text-warning">• Missing: {m}</li>)}
+                      {report.missingEvidence.map((m) => <li key={m} className="text-muted">• Missing: {m}</li>)}
                     </ul>
                   </details>
                 )}
@@ -162,17 +201,17 @@ export function IncidentView() {
             </Card>
           )}
 
-          <Card title="Investigation trace" action={inv && <span className="flex items-center gap-2 text-[11px] text-subtle">started {fmtTime(inv.startedAt)} <Status value={inv.status} /></span>}>
+          <Card title="Investigation trace" action={inv && <span className="flex items-center gap-2 text-label text-subtle">started {fmtTime(inv.startedAt)} <Status value={inv.status} /></span>}>
             <ol className="px-5 py-5">
               <TraceItem state="done" title="Drift detected" meta={fmtTime(incident.createdAt)}>
                 <ul className="flex flex-col gap-1 text-xs text-muted">
-                  {incident.diagnosisJson?.signals.map((s) => <li key={s.signal}><span className="font-mono text-foreground">{s.signal}</span> · {s.detail}</li>)}
+                  {incident.diagnosisJson?.signals.map((s) => <li key={s.signal}><span className="font-mono text-foreground">{s.signal}</span>: {s.detail}</li>)}
                 </ul>
-                {incident.confidenceNote && <p className="mt-1.5 text-[11px] text-subtle">{incident.confidenceNote}</p>}
+                {incident.confidenceNote && <p className="mt-1.5 text-label text-subtle">{incident.confidenceNote}</p>}
               </TraceItem>
 
-              <TraceItem state={stepState(0)} title="Three specialists gather evidence in parallel" meta={inv ? "read-only · each retried once, failures reported as missing evidence" : "starts when you investigate"}>
-                {inv && <div className="grid gap-2 md:grid-cols-3">{inv.steps.map((s) => <SpecialistCard key={s.id} step={s} />)}</div>}
+              <TraceItem state={stepState(0)} title="Three specialists gather evidence in parallel" meta={inv ? "Read-only. Each is retried once; a failure is reported as missing evidence." : "starts when you investigate"}>
+                {inv && <div className="grid gap-4 md:grid-cols-3">{inv.steps.map((s) => <SpecialistCard key={s.id} step={s} />)}</div>}
               </TraceItem>
 
               <TraceItem state={stepState(1)} title="Investigator weighs the evidence" meta="gpt-oss-120b on TrueForge">
@@ -181,7 +220,7 @@ export function IncidentView() {
                     {memory.length > 0 && (
                       <p className="mb-1.5">Recalled {memory.length} past incident{memory.length > 1 ? "s" : ""}: <span className="text-foreground">“{memory[0].rootCauseSummary}”</span></p>
                     )}
-                    {inv.trueforgeSessionId ? <p className="font-mono text-[11px] text-subtle">session {inv.trueforgeSessionId.slice(0, 18)}…</p> : inv.errorCode === "MODEL_FALLBACK" ? <p className="text-warning">Model unavailable. RogueLens finished from the specialists’ evidence instead.</p> : null}
+                    {inv.trueforgeSessionId ? <p className="font-mono text-label text-subtle">session {inv.trueforgeSessionId.slice(0, 18)}…</p> : inv.errorCode === "MODEL_FALLBACK" ? <p className="text-muted">Model unavailable. RogueLens finished from the specialists’ evidence instead.</p> : null}
                   </div>
                 )}
               </TraceItem>
@@ -198,10 +237,7 @@ export function IncidentView() {
             </ol>
           </Card>
 
-          <Card
-            title="Counterfactual replay"
-            action={<Button onClick={replay} busy={busy === "replay"}>Replay a wrong decision</Button>}
-          >
+          <Card title="Counterfactual replay">
             <p className="px-4 pt-3 text-xs text-muted text-pretty">
               Re-runs the latest wrong decision on its frozen inputs, once under {previous?.label ?? "the previous version"} and once under {suspect?.versionLabel ?? "the suspect"}, three times each.
               Only read tools exist in the replay, answered from the snapshot, so nothing is refunded.
@@ -222,20 +258,16 @@ export function IncidentView() {
           </Card>
         </div>
 
-        <aside className="flex flex-col gap-6">
+        <aside className="flex flex-col gap-8">
           <Card title="Blast radius">
             {blast ? (
-              <div className="divide-y divide-border">
-                <div className="grid grid-cols-2 divide-x divide-border">
-                  <div className="px-4 py-3"><div className="text-[11px] text-muted">Runs on {suspect?.versionLabel}</div><div className="font-mono text-xl tabular-nums">{blast.totalExposedCount}</div></div>
-                  <div className="px-4 py-3"><div className="text-[11px] text-muted">Confirmed wrong</div><div className="font-mono text-xl text-danger tabular-nums">{blast.confirmedIncorrectCount}</div></div>
-                </div>
-                <div className="px-4 py-3 text-xs text-muted">
-                  <div className="flex justify-between"><span>Refunded in error</span><span className="font-mono text-danger">{money(blast.exclusionsJson.refundedIncorrectCents ?? 0)}</span></div>
-                  <div className="mt-1 flex justify-between"><span>No outcome yet</span><span className="font-mono">{blast.unknownOutcomeCount}</span></div>
-                  <div className="mt-1 flex justify-between"><span>Other versions excluded</span><span className="font-mono">{blast.exclusionsJson.otherConfigVersionRuns ?? 0}</span></div>
-                  {blast.affectedOrderIds.length > 0 && <p className="mt-2 font-mono text-[11px] text-subtle">{blast.affectedOrderIds.join(" · ")}</p>}
-                </div>
+              <div className="px-4 py-3 text-xs text-muted">
+                <p className="text-sm text-foreground text-pretty">
+                  {blast.confirmedIncorrectCount} of {blast.totalExposedCount} runs on {suspect?.versionLabel} were wrong, refunding <span className="tabular-nums">{money(blast.exclusionsJson.refundedIncorrectCents ?? 0)}</span> in error.
+                </p>
+                <div className="mt-3 flex justify-between"><span>No outcome yet</span><span className="tabular-nums">{blast.unknownOutcomeCount}</span></div>
+                <div className="mt-1 flex justify-between"><span>Other versions excluded</span><span className="tabular-nums">{blast.exclusionsJson.otherConfigVersionRuns ?? 0}</span></div>
+                {blast.affectedOrderIds.length > 0 && <p className="mt-2 font-mono text-label text-subtle">{blast.affectedOrderIds.join(", ")}</p>}
               </div>
             ) : <p className="px-4 py-4 text-xs text-muted">Computed by the impact analyst during the investigation.</p>}
           </Card>
@@ -245,25 +277,11 @@ export function IncidentView() {
               {controls.map((c) => (
                 <li key={c.toolName} className="flex items-center justify-between px-4 py-2.5 text-xs">
                   <span className="font-mono">{c.toolName}</span>
-                  <span className="flex items-center gap-2"><span className="font-mono text-[11px] text-subtle">v{c.version}</span><Status value={c.state} /></span>
+                  <span className="flex items-center gap-2"><span className="font-mono text-label text-subtle">v{c.version}</span><Status value={c.state} /></span>
                 </li>
               ))}
             </ul>
-            {(frozen.length > 0 || previous) && !pending.length && (
-              <div className="flex flex-col gap-2 border-t border-border px-4 py-3">
-                <p className="text-[11px] text-subtle">These changes are irreversible, so each one asks for approval first.</p>
-                {previous && suspect && incident.status !== "RESOLVED" && (
-                  <Button onClick={() => propose({ actionType: "SWITCH_CONFIG_VERSION", targetConfigVersionId: previous.id, reason: `Roll back ${suspect.versionLabel}: its prompt skips the refund policy check.` })} busy={busy === "propose"}>
-                    Request rollback to {previous.label}
-                  </Button>
-                )}
-                {frozen.map((f) => (
-                  <Button key={f.toolName} variant="ghost" onClick={() => propose({ actionType: "RESTORE_TOOL", toolName: f.toolName, reason: "Fix is in place; restore refunds." })} busy={busy === "propose"}>
-                    Request unfreeze of {f.toolName}
-                  </Button>
-                ))}
-              </div>
-            )}
+            <p className="border-t border-border px-4 py-2.5 text-label text-subtle">Rollback and unfreeze change the live agent, so each needs an operator’s approval first.</p>
           </Card>
 
           {incident.approvals.length > 0 && (

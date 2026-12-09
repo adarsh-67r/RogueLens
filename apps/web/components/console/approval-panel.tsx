@@ -10,6 +10,13 @@ export type Approval = {
   failureReason: string | null; createdAt: string;
 };
 
+/** What the Approve button does, in the operator's words: the label names the change, never just "Approve". */
+const APPROVE_LABEL: Record<string, (a: Approval, label?: string) => string> = {
+  QUARANTINE_TOOL: (a) => `Approve: freeze ${a.toolName}`,
+  RESTORE_TOOL: (a) => `Approve: unfreeze ${a.toolName}`,
+  SWITCH_CONFIG_VERSION: (_a, label) => `Approve: roll back to ${label ?? "that version"}`,
+};
+
 const ACTION_TEXT: Record<string, (a: Approval, label?: string) => string> = {
   QUARANTINE_TOOL: (a) => `Freeze ${a.toolName}: the agent can no longer call it`,
   RESTORE_TOOL: (a) => `Unfreeze ${a.toolName}: the agent can call it again`,
@@ -36,7 +43,9 @@ export function ApprovalPanel({ approval, versionLabel, onDecided }: { approval:
   const scope = `${short(approval.workspaceId)}:${short(approval.agentId)}:${approval.toolName ?? "config"}`;
   const viaRuntime = !!approval.payloadJson.runtime;
 
+  const expired = countdown === "expired";
   const decide = async (decision: "APPROVE" | "REJECT") => {
+    if (expired) return setError("This request expired, so it can no longer be applied. Ask for it again from the incident.");
     if (rationale.trim().length < 3) return setError("Write a short reason. It is stored with your decision in the audit log.");
     setBusy(decision);
     setError(null);
@@ -51,25 +60,24 @@ export function ApprovalPanel({ approval, versionLabel, onDecided }: { approval:
   };
 
   return (
-    <div className="overflow-hidden rounded-lg border border-warning/50 bg-warning/[0.04]">
-      <div className="flex items-center gap-2 border-b border-warning/30 px-4 py-2.5 text-xs">
-        <span className="size-1.5 animate-pulse rounded-full bg-warning" aria-hidden />
-        <span className="font-medium text-warning">Waiting for your approval</span>
-        <span className="ml-auto font-mono text-muted tabular-nums">expires in {countdown}</span>
+    <div className="border-l-2 border-accent pl-5">
+      <div className="flex items-center gap-2 pt-1 text-xs">
+        <span className="font-medium text-accent">Waiting for your approval</span>
+        <span className={`ml-auto tabular-nums ${expired ? "text-danger" : "text-muted"}`}>{expired ? "Expired" : `Expires in ${countdown}`}</span>
       </div>
-      <div className="px-4 py-4">
+      <div className="py-3">
         <p className="text-base font-medium text-foreground text-balance">{ACTION_TEXT[approval.actionType]?.(approval, versionLabel) ?? approval.actionType}</p>
-        {approval.payloadJson.reason && <p className="mt-1.5 text-sm text-muted text-pretty">“{approval.payloadJson.reason}” <span className="text-subtle">— {approval.requestedBy}</span></p>}
+        {approval.payloadJson.reason && <p className="mt-1.5 text-sm text-muted text-pretty">“{approval.payloadJson.reason}” <span className="text-subtle">({approval.requestedBy})</span></p>}
         {viaRuntime && (
           <p className="mt-3 text-xs text-muted text-pretty">
             The investigator’s TrueForge turn is paused on this tool call. Approving lets the call run; rejecting means it never runs.
           </p>
         )}
-        <dl className="mt-4 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 rounded-md border border-border bg-background px-3 py-2.5 font-mono text-[11px]">
-          <dt className="text-subtle">scope</dt><dd className="truncate text-foreground">{scope}</dd>
-          <dt className="text-subtle">target</dt><dd className="text-foreground">{approval.targetState === "BLOCK" || approval.targetState === "ALLOW" ? approval.targetState : versionLabel ?? short(approval.targetState)}</dd>
-          <dt className="text-subtle">payload</dt><dd className="truncate text-muted">sha256:{approval.payloadHash.slice(0, 16)}…</dd>
-          <dt className="text-subtle">control version</dt><dd className="text-muted">expects v{approval.expectedControlVersion}</dd>
+        <dl className="mt-4 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 border-t border-border pt-3 text-label">
+          <dt className="text-subtle">Scope</dt><dd className="truncate font-mono text-foreground">{scope}</dd>
+          <dt className="text-subtle">Target</dt><dd className="font-mono text-foreground">{approval.targetState === "BLOCK" || approval.targetState === "ALLOW" ? approval.targetState : versionLabel ?? short(approval.targetState)}</dd>
+          <dt className="text-subtle">Payload</dt><dd className="truncate font-mono text-muted">sha256:{approval.payloadHash.slice(0, 16)}…</dd>
+          <dt className="text-subtle">Control version</dt><dd className="text-muted">expects v{approval.expectedControlVersion}</dd>
         </dl>
         <label className="mt-4 block text-xs text-muted">
           Your reason (required, recorded in the audit log)
@@ -79,8 +87,10 @@ export function ApprovalPanel({ approval, versionLabel, onDecided }: { approval:
         </label>
         {error && <p role="alert" className="mt-2 text-xs text-danger">{error}</p>}
         <div className="mt-3 flex gap-2">
-          <Button variant="primary" onClick={() => decide("APPROVE")} busy={busy === "APPROVE"} disabled={!!busy}>Approve</Button>
-          <Button onClick={() => decide("REJECT")} busy={busy === "REJECT"} disabled={!!busy}>Reject</Button>
+          <Button variant="primary" onClick={() => decide("APPROVE")} busy={busy === "APPROVE"} disabled={!!busy || expired}>
+            {APPROVE_LABEL[approval.actionType]?.(approval, versionLabel) ?? "Approve"}
+          </Button>
+          <Button onClick={() => decide("REJECT")} busy={busy === "REJECT"} disabled={!!busy || expired}>Reject, change nothing</Button>
         </div>
       </div>
     </div>
@@ -93,7 +103,7 @@ export function ApprovalRow({ approval, versionLabel }: { approval: Approval; ve
       <Status value={approval.status} />
       <span className="min-w-0 flex-1 text-foreground">{ACTION_TEXT[approval.actionType]?.(approval, versionLabel) ?? approval.actionType}</span>
       <span className="text-subtle">requested {fmtTime(approval.createdAt)} by {approval.requestedBy}</span>
-      {approval.decisionRationale && <p className="w-full text-muted">“{approval.decisionRationale}”{approval.failureReason && <span className="text-danger"> · {approval.failureReason}</span>}</p>}
+      {approval.decisionRationale && <p className="w-full text-muted">“{approval.decisionRationale}”{approval.failureReason && <span className="block text-danger">{approval.failureReason}</span>}</p>}
     </div>
   );
 }

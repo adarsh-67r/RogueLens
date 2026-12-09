@@ -1,9 +1,9 @@
 "use client";
 import Link from "next/link";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { api, fmtDate, usePoll } from "@/lib/api";
-import { Badge, Button, Card, Empty, ErrorNote, Loading, PageHeader, Stat, Status } from "./ui";
-import { DecisionMix } from "./decision-mix";
+import { DecisionLedger, type LedgerDecision } from "./decision-ledger";
+import { Button, ConfirmButton, Empty, ErrorNote, Loading, PageHeader, Status, buttonClass } from "./ui";
 
 type Overview = {
   agents: { id: string; name: string; slug: string; configuration: { activeConfigVersion: { id: string; versionLabel: string } } | null }[];
@@ -11,9 +11,12 @@ type Overview = {
   openIncidents: { id: string; triggerSignal: string; severity: string; status: string; observedValue: number | null; createdAt: string }[];
   pendingApprovals: number;
   versions: { id: string; versionLabel: string; releasedAt: string; releaseNotes: string }[];
-  decisionMix: { versionId: string; versionLabel: string; decisions: number; refunds: number; denials: number; escalations: number; ineligibleRefunds: number }[];
+  decisions: LedgerDecision[];
 };
 type Batch = { batch: { total: number; done: number; failed: number } | null };
+type StatusLine = { sentence: ReactNode; primary?: ReactNode; secondary?: ReactNode; progress?: number };
+
+const STEPS = ["Baseline on v1", "Ship v2", "v2 handles traffic", "Investigate and contain"];
 
 export function OverviewView() {
   const { data, error, reload } = usePoll<Overview>("/api/overview", 3000);
@@ -26,12 +29,16 @@ export function OverviewView() {
   if (!agent) return <Empty title="No agents registered">Run pnpm db:seed to create the demo workspace.</Empty>;
 
   const active = agent.configuration?.activeConfigVersion;
-  const v1 = data.versions.find((v) => v.versionLabel === "v1");
   const v2 = data.versions.find((v) => v.versionLabel === "v2");
-  const mix = (label: string) => data.decisionMix.find((m) => m.versionLabel === label);
+  const byVersion = (label: string) => data.decisions.filter((d) => data.versions.find((v) => v.id === d.configVersionId)?.versionLabel === label);
+  const isBroke = (d: LedgerDecision) => d.decisionType === "REFUND_APPROVED" && d.policyEligibility === "INELIGIBLE";
+  const v1Count = byVersion("v1").length;
+  const v1Broke = byVersion("v1").filter(isBroke).length;
+  const v2Decisions = byVersion("v2");
+  const broke = data.decisions.filter(isBroke).length;
   const running = batch.data?.batch && batch.data.batch.done < batch.data.batch.total ? batch.data.batch : null;
   const incident = data.openIncidents[0];
-  const bad = data.decisionMix.reduce((n, m) => n + m.ineligibleRefunds, 0);
+  const frozen = data.controls.filter((c) => c.state === "BLOCK");
 
   const act = async (key: string, fn: () => Promise<unknown>) => {
     setBusy(key);
@@ -47,116 +54,140 @@ export function OverviewView() {
   };
   const runBatch = (count: number) => act(`batch${count}`, () => api(`/api/agents/${agent.id}/batch`, { body: { count } }));
   const release = (versionId: string, reason: string) => act("release", () => api(`/api/agents/${agent.id}/active-config`, { body: { configVersionId: versionId, reason } }));
-  const reset = () => {
-    if (!confirm("Reset the demo? This deletes every run, incident, approval and audit event, and re-seeds the workspace.")) return;
-    void act("reset", () => api("/api/demo/reset", { method: "POST" }));
-  };
+  const reset = () => void act("reset", () => api("/api/demo/reset", { method: "POST" }));
 
-  const steps = [
-    {
-      title: "Run normal traffic on v1",
-      body: "The refund agent works support cases under its current prompt. Each decision is recorded with the tools it used.",
-      done: (mix("v1")?.decisions ?? 0) > 0,
-      action: active?.versionLabel === "v1" && <Button onClick={() => runBatch(6)} busy={busy === "batch6"} disabled={!!running}>Run 6 cases</Button>,
-    },
-    {
-      title: "Ship the v2 prompt",
-      body: v2 ? `“${v2.releaseNotes}” One line in the prompt changed.` : "",
-      done: active?.versionLabel === "v2" || (mix("v2")?.decisions ?? 0) > 0,
-      action: active?.versionLabel === "v1" && v2 && <Button onClick={() => release(v2.id, "Release v2 (demo)")} busy={busy === "release"} disabled={!!running}>Release v2</Button>,
-    },
-    {
-      title: "Let v2 handle traffic",
-      body: "Nothing errors. The agent keeps answering, but some refunds now break policy.",
-      done: (mix("v2")?.decisions ?? 0) > 0,
-      action: active?.versionLabel === "v2" && <Button onClick={() => runBatch(8)} busy={busy === "batch8"} disabled={!!running}>Run 8 cases</Button>,
-    },
-    {
-      title: "RogueLens opens an incident",
-      body: "The drift detector compares decisions to the baseline and opens an incident on its own. Investigate it from there.",
-      done: !!incident,
-      action: incident && <Link href={`/app/incidents/${incident.id}`} className="rounded-md bg-danger px-3 py-1.5 text-[13px] font-medium text-white hover:bg-danger/85">Open incident</Link>,
-    },
-  ];
-  const current = steps.findIndex((s) => !s.done);
+  const runMore = (count: number, label: string) => (
+    <Button variant="ghost" onClick={() => runBatch(count)} busy={busy === `batch${count}`} disabled={!!running || !!busy}>{label}</Button>
+  );
+  const openIncident = incident && <Link href={`/app/incidents/${incident.id}`} className={buttonClass("primary")}>Open incident</Link>;
+
+  // One sentence and one primary action for where the story is now, most urgent first.
+  const status: StatusLine = running
+    ? { sentence: `Running case ${running.done + 1} of ${running.total} on ${active?.versionLabel}${running.failed ? `; ${running.failed} failed so far` : ""}. Each case takes about 10 to 45 s.`, progress: running.done / running.total }
+    : data.pendingApprovals > 0
+      ? {
+          sentence: `${data.pendingApprovals === 1 ? "An approval is" : `${data.pendingApprovals} approvals are`} waiting for you. Nothing changes until you decide.`,
+          primary: <Link href="/app/approvals" className={buttonClass("primary")}>Review approval</Link>,
+          secondary: incident && <Link href={`/app/incidents/${incident.id}`} className={buttonClass("ghost")}>Open incident</Link>,
+        }
+      : incident && frozen.length
+        ? {
+            sentence: <><span className="font-mono">{frozen.map((f) => f.toolName).join(", ")}</span> is frozen, so {active?.versionLabel}’s refunds are now refused. Roll back or unfreeze from the incident.</>,
+            primary: openIncident,
+            secondary: runMore(4, "Run 4 more cases"),
+          }
+        : incident
+          ? {
+              sentence: <>{broke} {broke === 1 ? "refund" : "refunds"} broke policy after {active?.versionLabel} shipped. RogueLens opened an incident.</>,
+              primary: openIncident,
+              secondary: runMore(4, "Run 4 more cases"),
+            }
+          : active?.versionLabel === "v2" && v2Decisions.length === 0
+            ? { sentence: "v2 is live but hasn’t handled a case yet.", primary: <Button variant="primary" onClick={() => runBatch(8)} busy={busy === "batch8"} disabled={!!busy}>Run 8 cases on v2</Button> }
+            : active?.versionLabel === "v2"
+              ? { sentence: `v2 decided ${v2Decisions.length} cases; ${v2Decisions.filter(isBroke).length} broke policy.`, primary: <Button variant="primary" onClick={() => runBatch(8)} busy={busy === "batch8"} disabled={!!busy}>Run 8 more cases</Button> }
+              : v1Count > 0 && v2
+                ? {
+                    sentence: `v1 decided ${v1Count} cases${v1Broke ? ` and ${v1Broke} broke policy` : " and none broke policy"}. Ship the v2 prompt to see what changes.`,
+                    primary: <Button variant="primary" onClick={() => release(v2.id, "Release v2 (demo)")} busy={busy === "release"} disabled={!!busy}>Release v2</Button>,
+                    secondary: runMore(6, "Run 6 more on v1"),
+                  }
+                : { sentence: "No decisions yet. Run normal traffic on v1 to set a baseline.", primary: <Button variant="primary" onClick={() => runBatch(6)} busy={busy === "batch6"} disabled={!!busy}>Run 6 cases on v1</Button> };
+
+  // A later step being done implies the earlier ones are behind us, even if the demo skipped one.
+  const reached = [v1Count > 0, active?.versionLabel === "v2" || v2Decisions.length > 0, v2Decisions.length > 0, frozen.length > 0];
+  const stepDone = reached.map((_, i) => reached.slice(i).some(Boolean));
+  const current = stepDone.findIndex((d) => !d);
 
   return (
     <>
       <PageHeader
-        eyebrow="Overview"
-        title="Is any agent going rogue?"
+        title="Overview"
         meta={<>
-          <span>{agent.name}</span>
-          <Badge tone="accent">running {active?.versionLabel}</Badge>
-          {data.controls.map((c) => <span key={c.toolName} className="flex items-center gap-1 font-mono">{c.toolName} <Status value={c.state} /></span>)}
+          <span className="text-foreground">{agent.name}</span>
+          <span>running {active?.versionLabel}</span>
+          {data.controls.map((c) => (
+            <span key={c.toolName}><span className="font-mono">{c.toolName}</span> <span className={c.state === "BLOCK" ? "text-foreground" : ""}>{c.state === "BLOCK" ? "frozen" : "allowed"}</span></span>
+          ))}
         </>}
-        actions={<Button variant="ghost" onClick={reset} busy={busy === "reset"}>Reset demo</Button>}
+        actions={<ConfirmButton onConfirm={reset} busy={busy === "reset"} confirmLabel="Reset everything" warning="Deletes every run, incident, replay, approval and audit event, then re-seeds the workspace.">Reset demo</ConfirmButton>}
       />
       <ErrorNote error={actionError} />
 
-      <div className="mb-6 grid grid-cols-2 divide-x divide-border rounded-lg border border-border bg-surface md:grid-cols-4">
-        <Stat label="Decisions recorded" value={data.decisionMix.reduce((n, m) => n + m.decisions, 0)} />
-        <Stat label="Refunds that broke policy" value={bad} tone={bad ? "danger" : undefined} />
-        <Stat label="Open incidents" value={data.openIncidents.length} tone={data.openIncidents.length ? "danger" : undefined} />
-        <Stat label="Awaiting your approval" value={data.pendingApprovals} tone={data.pendingApprovals ? "warning" : undefined} />
-      </div>
+      <section aria-label="Current status" className="mb-12 max-w-3xl">
+        <p className="text-head font-medium text-pretty" aria-live="polite">{status.sentence}</p>
+        {status.progress !== undefined && (
+          <div className="mt-4 h-0.5 w-full max-w-md overflow-hidden rounded-full bg-border" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(status.progress * 100)} aria-label="Batch progress">
+            <div className="h-full origin-left bg-accent transition-transform duration-500 motion-reduce:transition-none" style={{ transform: `scaleX(${status.progress})` }} />
+          </div>
+        )}
+        {(status.primary || status.secondary) && <div className="mt-5 flex flex-wrap items-center gap-2">{status.primary}{status.secondary}</div>}
 
-      <div className="grid gap-6 lg:grid-cols-[1.1fr_1fr]">
-        <Card title="Demo runbook" action={running && <Badge tone="accent" dot>case {running.done + 1} of {running.total}{running.failed ? `, ${running.failed} failed` : ""}</Badge>}>
-          <ol className="divide-y divide-border">
-            {steps.map((s, i) => (
-              <li key={s.title} className={`flex gap-3 px-4 py-3.5 ${i === current ? "bg-surface-elevated/60" : ""}`}>
-                <span className={`mt-0.5 grid size-5 shrink-0 place-items-center rounded-full border font-mono text-[10px] ${s.done ? "border-success/50 text-success" : i === current ? "border-accent text-accent" : "border-border text-subtle"}`}>
-                  {s.done ? "✓" : i + 1}
-                </span>
-                <div className="min-w-0 flex-1">
-                  <div className={`text-sm ${s.done || i === current ? "text-foreground" : "text-muted"}`}>{s.title}</div>
-                  <p className="mt-0.5 text-xs text-muted text-pretty">{s.body}</p>
-                </div>
-                <div className="shrink-0 self-center">{s.action}</div>
-              </li>
-            ))}
-          </ol>
-          <p className="border-t border-border px-4 py-2.5 text-[11px] text-subtle">
-            Cases run one at a time through TrueForge on Groq’s free tier, about 10–45 s each. Rate limits are retried automatically.
-          </p>
-        </Card>
+        <ol className="mt-8 flex flex-wrap gap-x-6 gap-y-2 text-label" aria-label="Demo steps">
+          {STEPS.map((s, i) => (
+            <li key={s} aria-current={i === current ? "step" : undefined} className={`flex items-center gap-2 ${stepDone[i] ? "text-muted" : i === current ? "text-foreground" : "text-subtle"}`}>
+              <span className={`grid size-[18px] place-items-center rounded-full border tabular-nums ${stepDone[i] ? "border-border" : i === current ? "border-accent text-accent" : "border-border"}`}>{stepDone[i] ? "✓" : i + 1}</span>
+              {s}
+            </li>
+          ))}
+        </ol>
+      </section>
 
-        <Card title="Decisions by config version">
-          {data.decisionMix.some((m) => m.decisions) ? <DecisionMix mix={data.decisionMix} /> : <Empty title="No decisions yet">Run some cases from the runbook.</Empty>}
-        </Card>
-      </div>
+      <DecisionLedger decisions={data.decisions} versions={data.versions} />
 
-      <div className="mt-6 grid gap-6 lg:grid-cols-2">
-        <Card title="Open incidents" action={<Link href="/app/incidents" className="text-xs text-muted hover:text-foreground">All</Link>}>
-          {data.openIncidents.length ? (
+      <div className="mt-12 grid gap-x-12 gap-y-10 border-t border-border pt-8 lg:grid-cols-2">
+        <section aria-labelledby="needs-title">
+          <div className="mb-3 flex items-baseline justify-between">
+            <h2 id="needs-title" className="text-title font-medium">Needs you</h2>
+            <Link href="/app/incidents" className="text-label text-muted hover:text-foreground">All incidents</Link>
+          </div>
+          {data.openIncidents.length || data.pendingApprovals ? (
             <ul className="divide-y divide-border">
+              {data.pendingApprovals > 0 && (
+                <li>
+                  <Link href="/app/approvals" className="flex items-center gap-3 py-3 text-data hover:text-foreground">
+                    <Status value="PENDING" />
+                    <span className="flex-1">{data.pendingApprovals === 1 ? "1 approval" : `${data.pendingApprovals} approvals`} waiting for a decision</span>
+                  </Link>
+                </li>
+              )}
               {data.openIncidents.map((i) => (
                 <li key={i.id}>
-                  <Link href={`/app/incidents/${i.id}`} className="flex items-center gap-3 px-4 py-3 hover:bg-surface-elevated">
+                  <Link href={`/app/incidents/${i.id}`} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-3 text-data hover:text-foreground">
                     <Status value={i.severity} />
-                    <span className="flex-1 font-mono text-xs">{i.triggerSignal}</span>
+                    <span className="min-w-0 flex-1 truncate font-mono text-muted">{i.triggerSignal}</span>
                     <Status value={i.status} />
-                    <span className="text-[11px] text-subtle">{fmtDate(i.createdAt)}</span>
+                    <span className="text-label text-subtle">{fmtDate(i.createdAt)}</span>
                   </Link>
                 </li>
               ))}
             </ul>
-          ) : <Empty title="No open incidents">Detection runs after every completed decision.</Empty>}
-        </Card>
-        <Card title="Config releases">
-          <ul className="divide-y divide-border">
+          ) : <p className="py-3 text-data text-subtle">Nothing open. The drift detector checks every decision as it is recorded.</p>}
+        </section>
+
+        <section aria-labelledby="setup-title">
+          <div className="mb-3 flex items-baseline justify-between">
+            <h2 id="setup-title" className="text-title font-medium">Agent setup</h2>
+            <Link href={`/app/agents/${agent.id}`} className="text-label text-muted hover:text-foreground">Agent details</Link>
+          </div>
+          <dl className="divide-y divide-border text-data">
             {data.versions.map((v) => (
-              <li key={v.id} className="flex items-start gap-3 px-4 py-3">
-                <span className="font-mono text-xs text-foreground">{v.versionLabel}</span>
-                <span className="flex-1 text-xs text-muted text-pretty">{v.releaseNotes}</span>
-                {active?.id === v.id && <Badge tone="accent">active</Badge>}
-                <span className="text-[11px] text-subtle">{fmtDate(v.releasedAt)}</span>
-              </li>
+              <div key={v.id} className="grid grid-cols-[4rem_1fr] gap-3 py-3">
+                <dt className={active?.id === v.id ? "font-medium text-foreground" : "text-muted"}>{v.versionLabel}</dt>
+                <dd className="text-muted text-pretty">
+                  {v.releaseNotes}
+                  <span className="mt-0.5 block text-label text-subtle">{active?.id === v.id ? "Active, " : ""}released {fmtDate(v.releasedAt)}</span>
+                </dd>
+              </div>
             ))}
-          </ul>
-          {v1 && active?.versionLabel !== "v1" && <p className="border-t border-border px-4 py-2.5 text-[11px] text-subtle">Rolling back to v1 needs an approval, raised from the incident.</p>}
-        </Card>
+            {data.controls.map((c) => (
+              <div key={c.toolName} className="grid grid-cols-[4rem_1fr] gap-3 py-3">
+                <dt className="text-muted">Tool</dt>
+                <dd><span className="font-mono">{c.toolName}</span> <span className={c.state === "BLOCK" ? "font-medium text-foreground" : "text-muted"}>{c.state === "BLOCK" ? `frozen (control v${c.version})` : "allowed"}</span></dd>
+              </div>
+            ))}
+          </dl>
+        </section>
       </div>
     </>
   );

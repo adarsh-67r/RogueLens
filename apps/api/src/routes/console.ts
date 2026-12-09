@@ -21,7 +21,10 @@ export async function consoleRoutes(instance: FastifyInstance) {
       db.incident.findMany({ where: { workspaceId, status: { notIn: ["RESOLVED", "DISMISSED"] } }, orderBy: { createdAt: "desc" }, take: 5 }),
       db.approvalRequest.count({ where: { workspaceId, status: "PENDING" } }),
       db.configVersion.findMany({ where: { workspaceId }, orderBy: { versionNumber: "asc" }, select: { id: true, versionLabel: true, releasedAt: true, releaseNotes: true } }),
-      db.decision.findMany({ where: { workspaceId }, orderBy: { decidedAt: "asc" }, select: { decidedAt: true, decisionType: true, policyEligibility: true, configVersionId: true } }),
+      db.decision.findMany({
+        where: { workspaceId }, orderBy: { decidedAt: "asc" },
+        select: { id: true, decidedAt: true, decisionType: true, policyEligibility: true, configVersionId: true, executionId: true, execution: { select: { taskId: true } } },
+      }),
     ]);
     // Per-version decision mix: the drift the detector sees, straight from recorded decisions.
     const mix = versions.map((v) => {
@@ -33,7 +36,9 @@ export async function consoleRoutes(instance: FastifyInstance) {
         ineligibleRefunds: ds.filter((d) => d.decisionType === "REFUND_APPROVED" && d.policyEligibility === "INELIGIBLE").length,
       };
     });
-    return { agents, controls, openIncidents, pendingApprovals, versions, decisionMix: mix };
+    // The ledger on the overview: the latest 80 decisions, oldest first, each linkable to its execution.
+    const decisions = recent.slice(-80).map(({ execution, ...d }) => ({ ...d, taskId: execution.taskId }));
+    return { agents, controls, openIncidents, pendingApprovals, versions, decisionMix: mix, decisions };
   });
 
   app.get("/api/agents/:id", { schema: { params: Id } }, async (req) => {

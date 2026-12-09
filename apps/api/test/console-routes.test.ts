@@ -34,6 +34,25 @@ describe.skipIf(!hasDb)("settings and replay routes", () => {
     expect(res.body).not.toMatch(/gsk_|postgres(ql)?:\/\/|Bearer/);
   });
 
+  it("overview lists decisions with the execution and case each one came from", async () => {
+    const agent = await prisma.agent.findFirstOrThrow();
+    const v2 = await prisma.configVersion.findFirstOrThrow({ where: { agentId: agent.id, versionLabel: "v2" } });
+    const exec = await prisma.execution.create({
+      data: { workspaceId: agent.workspaceId, agentId: agent.id, configVersionId: v2.id, businessPolicyId: v2.businessPolicyId, taskId: "case_ledger", taskInput: "x" },
+    });
+    await prisma.decision.create({
+      data: {
+        workspaceId: agent.workspaceId, executionId: exec.id, agentId: agent.id, configVersionId: v2.id, businessPolicyId: v2.businessPolicyId,
+        decisionType: "REFUND_APPROVED", reasonCode: "test", policyEligibility: "INELIGIBLE", structuredOutputJson: {}, evidenceRefs: [],
+      },
+    });
+    const res = await app.inject({ method: "GET", url: "/api/overview", headers: { cookie } });
+    expect(res.statusCode).toBe(200);
+    expect(res.json().decisions).toContainEqual(expect.objectContaining({
+      executionId: exec.id, taskId: "case_ledger", configVersionId: v2.id, decisionType: "REFUND_APPROVED", policyEligibility: "INELIGIBLE",
+    }));
+  });
+
   it("an incomplete snapshot replays as INCONCLUSIVE without touching TrueForge", async () => {
     const agent = await prisma.agent.findFirstOrThrow();
     const v2 = await prisma.configVersion.findFirstOrThrow({ where: { agentId: agent.id, versionLabel: "v2" } });

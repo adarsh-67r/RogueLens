@@ -8,8 +8,7 @@ export default function LoginPage() {
   return (
     <main className="grid min-h-dvh place-items-center px-6">
       <div className="w-full max-w-sm">
-        <Link href="/" className="mb-8 flex items-center gap-2 text-sm font-semibold tracking-tight">
-          <span className="grid size-5 place-items-center rounded bg-foreground text-[10px] font-bold text-background">RL</span>
+        <Link href="/" className="mb-8 inline-block text-sm font-semibold">
           RogueLens
         </Link>
         <div className="rounded-lg border border-border bg-surface p-6">
@@ -19,7 +18,7 @@ export default function LoginPage() {
           </p>
           <LoginForm demoEmail="operator@demo.roguelens.local" />
         </div>
-        <p className="mt-4 text-center text-[11px] text-subtle">Demo workspace. The password is DEMO_OPERATOR_PASSWORD in .env.</p>
+        <p className="mt-4 text-center text-label text-subtle">Demo workspace. The password is DEMO_OPERATOR_PASSWORD in .env.</p>
       </div>
     </main>
   );

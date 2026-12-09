@@ -1,4 +1,5 @@
 "use client";
+import { Button } from "./ui";
 import { useState } from "react";
 import { api } from "@/lib/api";
 
@@ -32,9 +33,7 @@ export function LoginForm({ demoEmail }: { demoEmail: string }) {
           className="rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus:border-accent" />
       </label>
       {error && <p role="alert" className="text-xs text-danger">{error}</p>}
-      <button disabled={busy} className="mt-1 rounded-md bg-foreground px-4 py-2 text-sm font-medium text-background hover:bg-white/85">
-        {busy ? "Signing in…" : "Sign in"}
-      </button>
+      <Button type="submit" variant="primary" busy={busy}>{busy ? "Signing in…" : "Sign in"}</Button>
     </form>
   );
 }
