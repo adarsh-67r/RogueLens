@@ -1,0 +1,17 @@
+[
+  {
+    "id": "hist_001",
+    "workflowTag": "refunds",
+    "signalTag": "POLICY_INELIGIBLE_REFUND",
+    "suspectConfigTag": "prompt_change",
+    "summary": "Support agent issued refunds outside the 30-day window for two days after a prompt update.",
+    "rootCauseSummary": "A prompt edit told the agent to prioritise retention offers, and it stopped calling the policy check before refunding.",
+    "resolutionSummary": "issue_refund was quarantined, the prompt was rolled back to the previous version, and the bad refunds were reviewed by finance.",
+    "humanOutcome": "CONFIRMED_ROOT_CAUSE",
+    "evidenceRefs": [
+      "seed:hist_001:config_diff",
+      "seed:hist_001:refund_rate_chart"
+    ],
+    "isSeededFixture": true
+  }
+]

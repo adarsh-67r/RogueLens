@@ -106,8 +106,14 @@ export default function Home() {
                   View on GitHub
                 </a>
                 <a
-                  href="#investigation"
+                  href="/app"
                   className="rounded-md border border-border px-4 py-2.5 transition-colors hover:border-subtle"
+                >
+                  Open the live demo
+                </a>
+                <a
+                  href="#investigation"
+                  className="px-2 py-2.5 text-muted transition-colors hover:text-foreground"
                 >
                   Watch an investigation
                 </a>

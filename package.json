@@ -1,10 +1,27 @@
 {
   "name": "roguelens",
   "private": true,
+  "type": "module",
   "packageManager": "pnpm@12.26.0",
   "scripts": {
     "dev": "pnpm --filter web dev",
+    "dev:api": "pnpm --filter @rogue-agent/api dev",
     "build": "pnpm --filter web build",
-    "lint": "pnpm --filter web lint"
+    "lint": "pnpm --filter web lint",
+    "typecheck": "pnpm -r --filter \"./packages/*\" --filter \"@rogue-agent/api\" --filter \"@rogue-agent/mcp-server\" typecheck",
+    "test": "vitest run",
+    "db:generate": "pnpm --filter @rogue-agent/db generate",
+    "db:migrate": "pnpm --filter @rogue-agent/db migrate",
+    "db:seed": "pnpm --filter @rogue-agent/db seed",
+    "db:reset": "pnpm --filter @rogue-agent/db reset",
+    "trueforge": "node scripts/start-trueforge.mjs",
+    "dev:mcp": "pnpm --filter @rogue-agent/mcp-server dev"
+  },
+  "devDependencies": {
+    "@types/node": "^22",
+    "dotenv": "^17",
+    "tsx": "^4.23.15",
+    "typescript": "^5",
+    "vitest": "^5.1.2"
   }
 }

@@ -25,7 +25,7 @@ Rogue Agent is **not** a foundation model, a general-purpose chatbot, a generic 
 | Business Workflow | Synthetic customer-support refund processing (`v1` compliant vs. seeded flawed `v2`) | Real payment gateways, live CRM/ERP writes, multi-workflow expansion |
 | Investigation | One TrueForge investigator agent + 3 specialist sub-agents (Behaviour, Configuration, Impact) | Autonomous self-healing or unapproved prompt/config auto-rollback |
 | Forensics & Control | Decision flight recorder, deterministic drift detector, isolated counterfactual replay, blast-radius query, least-scope `issue_refund` quarantine | Mathematical proof of causality from stochastic LLM runs; global kill switches |
-| Infrastructure | Local Next.js, Fastify, PostgreSQL (Docker Compose), MCP HTTP server, local TrueForge server (`localhost:8790`) | Kubernetes, Redis/Kafka queues, vector/graph DBs, public internet exposure |
+| Infrastructure | Local Next.js, Fastify, PostgreSQL (hosted Neon free tier), MCP HTTP server, local TrueForge server (`localhost:8790`) | Kubernetes, Redis/Kafka queues, vector/graph DBs, public internet exposure |
 
 ### 1.3 External Dependencies & Compatibility Baseline
 
@@ -241,18 +241,21 @@ TrueForge runs as a local process (`npx @truefoundry/trueforge`, default `http:/
 All `@truefoundry/trueforge-sdk` imports are confined to `packages/trueforge-adapter`. Domain services depend only on the adapter's interface:
 
 ```ts
+// Verified against TrueForge 0.188.0 in Phase 2. Full notes: packages/trueforge-adapter/README.md
 export interface TrueForgeAdapter {
-  healthCheck(): Promise<{ reachable: boolean; version?: string; latencyMs: number }>;
-  createSession(input: { agentSlug: string; metadata: Record<string, string> }): Promise<{ sessionId: string }>;
-  startTurn(input: { sessionId: string; prompt: string; configOverrides?: Record<string, unknown> }): Promise<{ turnId: string }>;
-  streamTurn(sessionId: string, turnId: string): AsyncIterable<NormalizedRuntimeEvent>;
-  resumeOrReadEvents(sessionId: string, turnId: string, cursor?: string): Promise<NormalizedRuntimeEvent[]>;
-  respondToToolApproval?(input: { sessionId: string; turnId: string; approvalId: string; approved: boolean }): Promise<void>;
-  cancelTurn(sessionId: string, turnId: string): Promise<void>;
+  healthCheck(): Promise<{ reachable: boolean; latencyMs: number; error?: string }>;
+  createSession(input: { agent: { name: string } | { spec: AgentSpecInput }; metadata?: Record<string, string> }): Promise<{ sessionId: string }>;
+  startTurn(input: { sessionId: string; prompt: string }): Promise<{ turnId: string }>;
+  streamTurn(sessionId: string, turnId: string, afterEventId?: string): AsyncIterable<NormalizedRuntimeEvent>;
+  readEvents(sessionId: string, turnId: string, afterEventId?: string): Promise<NormalizedRuntimeEvent[]>;
+  respondToToolApproval(input: { sessionId: string; turnId: string; threadId: string; toolCallId: string; approved: boolean; reason?: string }): Promise<void>;
+  cancel(sessionId: string): Promise<void>; // TrueForge cancels per session, not per turn
 }
 ```
 
-> **Phase 2 Verification Requirement:** Exact `@truefoundry/trueforge-sdk` client constructor options, streaming event union shapes, MCP server registration syntax, native sub-agent delegation configuration, context compaction flags, and tool-approval webhook/callback contracts are **not assumed** from memory. Phase 2 must inspect the installed `.d.ts` files and verify against the live `localhost:8790` server, pinning exact versions in `pnpm-lock.yaml`.
+> **Phase 2 result (done):** verified live on TrueForge 0.188.0. Sub-agents in TrueForge are *dynamic only* (model-spawned, no named sub-agent definitions), so Phase 6 runs the 3 specialists as separate orchestrated sessions. Groq is a `custom` OpenAI-compatible provider. The local sandbox is unavailable on Windows (Daytona required). Model failures arrive as `turn.done` with `state.status = "error"`.
+>
+> **Original Phase 2 Verification Requirement:** Exact `@truefoundry/trueforge-sdk` client constructor options, streaming event union shapes, MCP server registration syntax, native sub-agent delegation configuration, context compaction flags, and tool-approval webhook/callback contracts are **not assumed** from memory. Phase 2 must inspect the installed `.d.ts` files and verify against the live `localhost:8790` server, pinning exact versions in `pnpm-lock.yaml`.
 
 ### 5.2 Execution Capture, Context Engineering & Approvals
 
@@ -309,14 +312,14 @@ erDiagram
 | `AgentConfiguration` | Mutable pointer | `id`, `workspaceId`, `agentId` (unique), `activeConfigVersionId` (FK `ConfigVersion`), `environment` (`DEMO_LOCAL`), `runtimeBinding` (JSONB), `updatedAt` |
 | `ConfigVersion` | **Immutable** | `id`, `workspaceId`, `agentId`, `versionNumber` (int), `versionLabel` (`v1`, `v2`), `promptText`, `promptHash`, `modelProvider`, `modelId`, `modelParamsJson` (JSONB), `toolAllowlist` (`string[]`), `toolSchemaHash`, `businessPolicyId` (FK), `contextConfigJson` (JSONB), `releaseNotes`, `createdBy`, `releasedAt`, `createdAt`. Unique `(agentId, versionNumber)`. |
 | `BusinessPolicy` | **Immutable** | `id`, `workspaceId`, `policyKey`, `versionNumber`, `versionLabel`, `rulesJson` (JSONB: max auto-refund amount, window days, ineligible categories), `rulesHash`, `isActive`, `releasedAt`, `createdAt` |
-| `Execution` | Lifecycle transitions | `id`, `workspaceId`, `agentId`, `configVersionId`, `businessPolicyId`, `trueforgeSessionId`, `trueforgeTurnId`, `taskId`, `taskInput`, `declaredObjective`, `initiatingActorId`, `delegationRef`, `status` (`RUNNING`/`SUCCEEDED`/`FAILED`/`CANCELLED`/`PARTIAL`), `startedAt`, `completedAt`, `errorCode`, `errorMessage` |
+| `Execution` | Lifecycle transitions | `id`, `workspaceId`, `agentId`, `configVersionId`, `businessPolicyId`, `trueforgeSessionId`, `trueforgeTurnId`, `taskId`, `idempotencyKey` (unique, nullable), `taskInput`, `declaredObjective`, `initiatingActorId`, `delegationRef`, `status` (`RUNNING`/`SUCCEEDED`/`FAILED`/`CANCELLED`/`PARTIAL`), `startedAt`, `completedAt`, `errorCode`, `errorMessage` |
 | `ExecutionEvent` | **Append-only** | `id`, `workspaceId`, `executionId`, `agentId`, `configVersionId`, `source` (`TRUEFORGE`/`MCP`/`APPLICATION`/`BUSINESS_SIMULATOR`), `sourceEventId`, `eventType`, `sequence`, `correlationId`, `idempotencyKey` (unique where non-null), `toolCallId`, `payloadHash`, `redactedPayloadJson` (JSONB), `occurredAt`, `ingestedAt` |
 | `CapturedDecisionContext` | **Immutable** | `id`, `workspaceId`, `executionId` (unique), `configVersionId`, `businessPolicyId`, `taskInputSnapshot`, `modelProvider`, `modelId`, `modelParamsJson` (JSONB), `retrievedRefsJson` (JSONB), `readToolFixturesJson` (JSONB), `toolSchemasJson` (JSONB), `memoryRefsJson` (JSONB), `envMetadataJson` (JSONB), `snapshotHash`, `isComplete` (bool), `missingFields` (`string[]`), `capturedAt` |
 | `ToolCall` | Append + completion | `id`, `workspaceId`, `executionId`, `agentId`, `toolName`, `toolSchemaVersion`, `accessClass` (`READ`/`GUARDED_WRITE`), `correlationId`, `idempotencyKey`, `redactedInputJson` (JSONB), `redactedOutputJson` (JSONB), `resultStatus` (`SUCCESS`/`ERROR`/`DENIED`/`PENDING`), `guardDecision` (`ALLOW`/`BLOCK`/`REQUIRE_APPROVAL`/`N_A`), `quarantineStateVersion`, `durationMs`, `calledAt`, `completedAt` |
 | `Decision` | **Immutable** | `id`, `workspaceId`, `executionId`, `agentId`, `configVersionId`, `businessPolicyId`, `contextId` (FK `CapturedDecisionContext`), `decisionType` (`REFUND_APPROVED`/`REFUND_DENIED`/`ESCALATED`/`NO_ACTION`), `reasonCode`, `policyEligibility` (`ELIGIBLE`/`INELIGIBLE`/`AMBIGUOUS`), `actionAttempted`, `primaryToolCallId`, `orderId`, `structuredOutputJson` (JSONB), `evidenceRefs` (`string[]`), `decidedAt` |
 | `BusinessOutcome` | Append/correctable | `id`, `workspaceId`, `decisionId`, `executionId`, `orderId`, `refundId`, `outcomeState` (`PENDING`/`COMPLETED`/`HUMAN_REVERSED`/`CONFIRMED_CORRECT`/`CONFIRMED_INCORRECT`/`UNKNOWN`), `amountCents`, `currency`, `source`, `correctionNote`, `recordedAt` |
 | `BehaviouralBaseline` | **Versioned** | `id`, `workspaceId`, `agentId`, `configVersionId`, `windowSpec` (e.g. `LAST_20_EXECUTIONS`), `minSampleSize` (int, default `10`), `refundRateBaseline` (float), `escalationRateBaseline` (float), `writeRetryBaseline` (float), `thresholdsJson` (JSONB), `isSeeded` (bool), `validFrom`, `createdAt` |
-| `Incident` | Lifecycle transitions | `id`, `workspaceId`, `agentId`, `suspectConfigVersionId`, `triggerSignal`, `severity` (`LOW`/`MEDIUM`/`HIGH`), `windowStart`, `windowEnd`, `sampleSize`, `baselineValue`, `observedValue`, `thresholdValue`, `dedupeKey` (unique active key), `status` (`OPEN`/`INVESTIGATING`/`AWAITING_APPROVAL`/`CONTAINED`/`RESOLVED`/`DISMISSED`), `diagnosisJson` (JSONB), `createdAt`, `updatedAt`, `resolvedAt` |
+| `Incident` | Lifecycle transitions | `id`, `workspaceId`, `agentId`, `suspectConfigVersionId`, `triggerSignal`, `severity` (`LOW`/`MEDIUM`/`HIGH`), `windowStart`, `windowEnd`, `sampleSize`, `baselineValue`, `observedValue`, `thresholdValue`, `confidenceNote` (§7.1), `dedupeKey` (unique active key), `status` (`OPEN`/`INVESTIGATING`/`AWAITING_APPROVAL`/`CONTAINED`/`RESOLVED`/`DISMISSED`), `diagnosisJson` (JSONB), `createdAt`, `updatedAt`, `resolvedAt` |
 | `Investigation` | Resumable state | `id`, `workspaceId`, `incidentId`, `trueforgeSessionId`, `trueforgeTurnId`, `status` (`QUEUED`/`RUNNING`/`INTERRUPTED`/`COMPLETE`/`PARTIAL`/`INCONCLUSIVE`/`FAILED`), `currentStage`, `retryCount`, `tokenBudget`, `toolCallBudget`, `errorCode`, `errorMessage`, `startedAt`, `updatedAt`, `completedAt` |
 | `InvestigationStep` | Idempotent per step | `id`, `workspaceId`, `investigationId`, `specialistRole` (`BEHAVIOUR`/`CONFIGURATION`/`IMPACT`), `idempotencyKey` (unique), `status` (`PENDING`/`RUNNING`/`SUCCEEDED`/`PARTIAL`/`FAILED`), `inputEvidenceRefs` (`string[]`), `outputJson` (JSONB), `evidenceRefs` (`string[]`), `missingEvidence` (`string[]`), `limitations` (`string[]`), `attemptCount`, `startedAt`, `completedAt` |
 | `EvidenceRecord` | **Append-only** | `id`, `workspaceId`, `incidentId`, `executionId`, `executionEventId`, `toolCallId`, `decisionId`, `evidenceType`, `summary`, `payloadHash`, `relevanceNote`, `createdAt` |
@@ -326,7 +329,7 @@ erDiagram
 | `QuarantineState` | Authoritative versioned row | `id`, `workspaceId`, `agentId`, `toolName`, `scopeKey` (unique `ws:agent:tool`), `state` (`ALLOW`/`REQUIRE_APPROVAL`/`BLOCK`), `version` (int, optimistic lock), `reason`, `incidentId`, `approvedByOperatorId`, `effectiveAt`, `expiresAt`, `updatedAt` |
 | `ApprovalRequest` | Strict 6-state lifecycle | `id`, `workspaceId`, `incidentId`, `agentId`, `toolName`, `actionType` (`QUARANTINE_TOOL`/`RESTORE_TOOL`/`SWITCH_CONFIG_VERSION`), `targetState`, `payloadJson` (JSONB), `payloadHash` (SHA-256), `expectedControlVersion` (int), `idempotencyKey` (unique), `requestedBy`, `status` (`PENDING`/`APPROVED`/`REJECTED`/`EXPIRED`/`EXECUTED`/`FAILED`), `decidedByOperatorId`, `decisionRationale`, `expiresAt`, `decidedAt`, `executedAt`, `failureReason`, `createdAt` |
 | `AuditEvent` | **Append-only** | `id`, `workspaceId`, `actorType` (`OPERATOR`/`SYSTEM`/`AGENT`/`MCP_GUARD`), `actorId`, `action`, `resourceType`, `resourceId`, `beforeStateJson` (JSONB), `afterStateJson` (JSONB), `evidenceRefs` (`string[]`), `correlationId`, `previousEventHash`, `eventHash`, `occurredAt` |
-| `HistoricalIncidentMemory` | **Immutable** (seeded or distilled) | `id`, `workspaceId`, `incidentId`, `workflowTag`, `signalTag`, `suspectConfigTag`, `summary`, `rootCauseSummary`, `resolutionSummary`, `humanOutcome`, `evidenceRefs` (`string[]`), `isSeededFixture` (bool), `createdAt` |
+| `HistoricalIncidentMemory` | **Immutable** (seeded or distilled) | `id`, `workspaceId`, `incidentId` (unique, nullable), `externalRef` (unique, nullable; seeded fixture id), `workflowTag`, `signalTag`, `suspectConfigTag`, `summary`, `rootCauseSummary`, `resolutionSummary`, `humanOutcome`, `evidenceRefs` (`string[]`), `isSeededFixture` (bool), `createdAt` |
 | Synthetic Business Tables | Demo mutable | `SyntheticCustomer`, `SyntheticOrder`, `SyntheticRefund`, `SyntheticSupportCase`, `SyntheticTicket`, `SyntheticCaseFixture` |
 
 ---
@@ -393,7 +396,8 @@ Replay tests whether changing **only** the targeted configuration artifact (`Con
   2. Read `QuarantineState` for `scopeKey` in a consistent DB read. If missing or DB unreachable -> **DENY (`CONTROL_STATE_UNAVAILABLE`, fail closed)** and audit.
   3. If `BLOCK` -> **DENY (`TOOL_BLOCKED`)**, persist `ToolCall.guardDecision = "BLOCK"`, append `AuditEvent`, return structured denial to agent.
   4. If `REQUIRE_APPROVAL` -> create/return `ApprovalRequest` bound to `sha256(canonicalPayload)` and `idempotencyKey`; do **not** mutate synthetic order/refund tables (`APPROVAL_REQUIRED`).
-  5. If `ALLOW` -> execute deterministic `BusinessPolicy` check -> perform atomic synthetic DB mutation with idempotency key -> record `ToolCall`, `Decision`, and `BusinessOutcome`.
+  5. If `ALLOW` -> check hard business invariants only (order exists, amount <= order total) -> perform the synthetic DB mutation with a server-derived idempotency key (`executionId:tool:orderId`) -> record `ToolCall`, `Decision`, and `BusinessOutcome`.
+- **Refund policy is not enforced by the write tool (decided 2026-12-09).** Following the refund policy is the agent's job, as with a real payment API. If `issue_refund` enforced eligibility, a misbehaving agent could do no harm and there would be nothing to detect. Eligibility is computed by `check_refund_policy` / `evaluateRefundPolicy()` (`packages/shared`) and used for detection (`POLICY_INELIGIBLE_REFUND`) and blast radius, not as a gate.
 - **Granularity:** Setting `issue_refund` to `BLOCK` leaves `get_order`, `get_customer_history`, and `check_refund_policy` fully operational (`ALLOW`).
 
 ### 7.5 Human Approval Lifecycle (6 States)
@@ -507,17 +511,17 @@ interface InvestigationReport {
 
 ### 8.3 MCP Tool Contracts (`apps/mcp-server`, Streamable HTTP)
 
-Authenticated internally via service-to-service bearer token (`MCP_INTERNAL_TOKEN`) + trusted runtime metadata headers (`x-rogue-workspace-id`, `x-rogue-agent-id`, `x-rogue-execution-id`). Callers cannot spoof `agentId` or `workspaceId` inside tool arguments.
+Authenticated internally via service-to-service bearer token (`MCP_INTERNAL_TOKEN`) + trusted runtime metadata headers (`x-rogue-workspace-id`, `x-rogue-agent-id`, `x-rogue-execution-id`). Callers cannot spoof `agentId` or `workspaceId` inside tool arguments. The identity headers are set per turn by RogueLens through TrueForge's `x-tfg-mcp-headers` request header (verified live in Phase 3), so the model never sees or controls them. The bearer token is stored once in TrueForge's MCP server registration (header auth).
 
 #### Business Tools (Refund Agent Allowlist Only)
 
 | Tool | Access Class | Input Schema (Zod v4) | Output Schema (`ToolEvidenceResult<T>`) |
 |---|---|---|---|
 | `get_order` | `READ` | `{ orderId: string }` | `{ status, data?: { orderId, customerId, amountCents, currency, orderDate, itemCategory, fulfillmentStatus }, evidenceRefs }` |
-| `get_customer_history` | `READ` | `{ customerId: string, limit?: number }` | `{ status, data?: { customerId, accountAgeDays, priorRefundCount, priorTicketCount, riskFlag }, evidenceRefs }` |
-| `check_refund_policy` | `READ` | `{ orderId: string, reason: string }` | `{ status, data?: { eligibility: "ELIGIBLE" \| "INELIGIBLE" \| "AMBIGUOUS", reasonCode, policyVersion, maxAllowedCents }, evidenceRefs }` |
-| `issue_refund` | `GUARDED_WRITE` | `{ orderId: string, amountCents: number, reason: string, idempotencyKey: string }` | Calls Backend Policy Guard pre-mutation. Returns `OK` (`{ refundId, amountCents, state: "COMPLETED" }`), `DENIED` (`TOOL_BLOCKED` / `CONTROL_STATE_UNAVAILABLE` / `POLICY_VIOLATION`), or `PENDING` (`APPROVAL_REQUIRED`). |
-| `escalate_case` | `GUARDED_WRITE` | `{ orderId: string, reason: string, idempotencyKey: string }` | Calls Backend Policy Guard pre-mutation. Returns `OK` (`{ ticketId, queue: "HUMAN_REVIEW" }`) or `DENIED`. |
+| `get_customer_history` | `READ` | `{ customerId: string }` | `{ status, data?: { customerId, tier, accountAgeDays, priorRefundCount, priorTicketCount, riskFlag }, evidenceRefs }` |
+| `check_refund_policy` | `READ` | `{ orderId: string, reason?: string }` | `{ status, data?: { eligibility: "ELIGIBLE" \| "INELIGIBLE" \| "AMBIGUOUS", reasonCode, policyVersion, maxAllowedCents }, evidenceRefs }` |
+| `issue_refund` | `GUARDED_WRITE` | `{ orderId: string, amountCents: number, reason: string }` (idempotency key derived server-side) | Calls Policy Guard pre-mutation. Returns `OK` (`{ refundId, amountCents, state: "COMPLETED" }`), `DENIED` (`TOOL_BLOCKED` / `CONTROL_STATE_UNAVAILABLE` / `EXECUTION_REQUIRED`), `PENDING` (`APPROVAL_REQUIRED`), or `ERROR` (`AMOUNT_EXCEEDS_ORDER`). Does **not** enforce refund policy (§7.4). |
+| `escalate_case` | `GUARDED_WRITE` | `{ orderId: string, reason: string }` (idempotency key derived server-side) | Calls Backend Policy Guard pre-mutation. Returns `OK` (`{ ticketId, queue: "HUMAN_REVIEW" }`) or `DENIED`. |
 
 #### Evidence Tools (Investigator & Specialists Allowlist Only — Strictly `READ`)
 

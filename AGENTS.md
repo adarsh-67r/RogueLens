@@ -76,11 +76,93 @@ Early implementation. Read these before writing code:
 `trueforge-adapter`, `replay`), synthetic data in `fixtures/`, Vitest and Playwright for tests.
 The TrueForge SDK is imported only inside `packages/trueforge-adapter`.
 
-**Current code:** a pnpm workspace (`pnpm-workspace.yaml`) with one app, `apps/web`: Next.js 16 App
-Router + Tailwind v4. It only has the public landing page so far (`app/(public)/page.tsx`; the hero lens
-and the scroll-driven investigation are client components in `components/landing/`). Design tokens from architecture.md §2.4 live in `app/globals.css`.
-Next 16 differs from older versions; read `apps/web/node_modules/next/dist/docs/` before using
-unfamiliar APIs. From the repo root: `pnpm install`, `pnpm dev` (http://localhost:3000), `pnpm build`,
-`pnpm lint`. No test runner is set up yet.
+**Current code (Phases 1–9 thin vertical slice, verified live end to end on Neon + TrueForge + Groq):**
+- `apps/web`: Next.js 16 App Router + Tailwind v4. Landing page (`app/(public)/page.tsx`, `components/landing/`),
+  `/login`, and the operator console under `/app` (overview with demo runbook, agents, execution flight
+  recorder, incidents with the investigation trace + approval panel, approvals, audit log), in
+  `components/console/`. The browser reaches Fastify via a `next.config.ts` rewrite of `/api/*` (same-origin
+  cookie). Dynamic pages are a server `page.tsx` wrapping a client view in `<Suspense>` that reads `useParams()`. Design tokens from architecture.md §2.4 are in
+  `app/globals.css`. Next 16 differs from older versions; read `apps/web/node_modules/next/dist/docs/`
+  before using unfamiliar APIs.
+- `apps/api`: Fastify 5 + `fastify-type-provider-zod`. `buildServer()` in `src/server.ts` emits the §8.1
+  error envelope. Routes: `GET /api/health` and `/api/auth/{login,logout,me}` (scrypt passwords, HttpOnly
+  cookie, only `sha256(token)` stored). `requireAuth` preHandler in `src/plugins/require-auth.ts`.
+- `packages/shared` (`@rogue-agent/shared`): Zod enums, error codes, `redact()`, auth and fixture schemas,
+  `evaluateRefundPolicy()` (the single source of refund eligibility), `ToolEvidenceResult`.
+- `packages/db` (`@rogue-agent/db`): Prisma 7 schema (all §6.2 entities), committed migration,
+  idempotent `seed()` and `resetDemo()`. The generated client in `src/generated` is gitignored and
+  regenerated on install.
+- `packages/trueforge-adapter` (`@rogue-agent/trueforge-adapter`): the only importer of the TrueForge SDK
+  (pinned 0.188.0). `createTrueForgeAdapter()`, `mapEvent()` (unknown events → `RAW_UNKNOWN_<type>`),
+  `configureGroqProvider()`, `registerRemoteMcpServer()`. What was verified live, and the SDK quirks, are in
+  its `README.md`. `/api/health` reports TrueForge status.
+- `apps/mcp-server`: Business MCP server (MCP SDK v2, stateless Streamable HTTP on :4100). Bearer
+  `MCP_INTERNAL_TOKEN`; caller identity only from `x-rogue-*-id` headers; 5 tools in `src/tools/business.ts`;
+  fail-closed quarantine guard in `src/guard.ts` (moves into the API in Phase 9).
+- `apps/api` refund runner (`src/services/refund-runner.ts`): runs the refund agent on a case through TrueForge
+  under its active config version; routes `POST /api/agents/:agentId/active-config` and
+  `POST /api/agents/:agentId/executions`. `scripts/run-cases.ts` runs N cases on v1 or v2 and scores them.
+- Phase 4–9 services in `apps/api/src/services/`: `flight-recorder.ts` (redacted events, tool calls, Decision
+  derived from what happened, BusinessOutcome vs ground truth), `drift-detector.ts` (deterministic signals →
+  one incident per agent + suspect version), `specialists.ts` (behaviour / configuration / impact, read-only),
+  `investigator.ts` (orchestrator: specialists → gpt-oss-120b TrueForge turn → pauses on `quarantine_tool`
+  approval → resumes after the operator decides → Zod-validated report; falls back to a deterministic report
+  if the model fails). In `packages/db`: hash-chained `appendAudit`, `computeBlastRadius`,
+  `executeApprovedQuarantine`. Routes: `routes/console.ts` (reads), `routes/actions.ts` (batch runs,
+  investigate, approval decision, propose rollback/unfreeze, demo reset).
+- `apps/mcp-server` `/control` path (`roguelens-control`): `quarantine_tool`, which refuses unless an
+  operator-APPROVED ApprovalRequest exists (the TrueForge pause and the stored approval are independent locks).
+- `scripts/start-trueforge.mjs` (`pnpm trueforge`): starts TrueForge 0.188.0 plus `scripts/groq-relay.mjs`.
+- `fixtures/` (38 synthetic support cases with expected outcomes) and `agents/refund-agent/v1.json`/`v2.json`.
+  The v2 flaw is one prompt line: GOLD customers are refunded without `check_refund_policy`.
 
-**Not decided yet:** models and which MCP Skills. Record them here once decided.
+Commands (repo root): `pnpm install`, `pnpm dev` (web, :3000), `pnpm dev:api` (:4000), `pnpm typecheck`,
+`pnpm test` (Vitest; DB/API suites skip unless `TEST_DATABASE_URL` is set), `pnpm lint`,
+`pnpm db:migrate` (applies migrations), `pnpm db:seed`, `pnpm db:reset` (requires `DEMO_MODE=true`).
+Local stack: `pnpm trueforge` (TrueForge :8790 + Groq relay :4300, data in gitignored `.trueforge/`),
+`pnpm dev:mcp` (:4100), `pnpm dev:api` (:4000). Checks: `pnpm --filter @rogue-agent/trueforge-adapter smoke`,
+`pnpm --filter @rogue-agent/api run:cases -- --version v2 --limit 10`. To change the schema: edit `schema.prisma`, then `pnpm --filter @rogue-agent/db migrate:dev`.
+
+**Decided:**
+- **Database:** hosted Postgres on the Neon free tier, instead of Docker (not available on the dev
+  machine). `DATABASE_URL` is pooled, `DIRECT_DATABASE_URL` is for migrations, and `TEST_DATABASE_URL`
+  is a separate database that tests reset.
+- **Model provider:** Groq free tier, chosen for cost (free) and speed. `openai/gpt-oss-20b` for the monitored
+  refund agent (many runs, so rate limits matter) and `openai/gpt-oss-120b` for the RogueLens investigator.
+  Groq retired Llama 3.x.
+  Registered in TrueForge as a `custom` OpenAI-compatible provider named `groq`, so models are referenced as
+  `groq/<id with dots turned into hyphens>`.
+- **Sub-agents:** TrueForge 0.188.0 only has dynamic (model-spawned) sub-agents, so the 3 specialists run as
+  separate TrueForge sessions driven by the investigation orchestrator (plan.md Phase 6 fallback).
+- **Groq relay:** TrueForge replays model reasoning as `reasoning_content`, which Groq rejects (400 on every
+  multi-step turn). `scripts/groq-relay.mjs` strips that field; TrueForge's Groq provider points at it.
+- **TrueForge SSRF guard** blocks loopback MCP URLs; `pnpm trueforge` allowlists `127.0.0.1`/`localhost` only.
+- **Tool approval (verified live):** `requireApprovalForTools` pauses the turn with `tool.approval_required`;
+  approve/deny via `respondToToolApproval`. Denied tools never run. The monitored refund agent sets it to `[]`
+  (runs unattended); RogueLens's own irreversible actions will use it.
+- **Refund policy is not enforced by `issue_refund`** (architecture.md §7.4): policy-following is the agent's job,
+  otherwise a rogue agent could do no harm and there'd be nothing to investigate.
+- **Sandbox:** TrueForge's local sandbox doesn't run on Windows, so sandboxed code execution needs Daytona.
+
+- **Groq free tier is 8,000 tokens/min**; one refund case uses most of it. The relay retries 429s after the
+  delay Groq asks for, so cases run sequentially at ~10–45 s each.
+- **Neon** drops idle connections; `createPrisma()` closes idle ones after 10 s and logs pool errors instead
+  of crashing.
+- **Approvals (Phase 9, thin):** freeze goes through the investigator's paused TrueForge turn; rollback
+  (`SWITCH_CONFIG_VERSION`) and unfreeze (`RESTORE_TOOL`) are operator-proposed ApprovalRequests applied by the
+  API after approval. Releasing v2 from the demo runbook still uses the direct `active-config` shortcut.
+- **Not built yet:** replay (Phase 7 counterfactuals), Daytona sandbox, MCP Skills, Playwright e2e.
+
+**Resume here (as of 2026-12-09):**
+- Verified live: v1 4/4 correct; v2 refunded 3/3 GOLD-ineligible orders → drift opened a HIGH incident →
+  investigation paused on `quarantine_tool` → operator approved → `issue_refund` BLOCK → v2 refund then refused
+  by the guard. Report was model-written and passed the schema (no fallback needed).
+- Not yet checked: the console signed-in in a browser (only `/login` and the auth redirect were checked;
+  sign in and click through runbook → incident → approve), and the rollback/unfreeze approval paths in the UI.
+- `pnpm test`: 55/55 on two consecutive runs. One earlier run failed in global setup (`prisma migrate deploy`
+  exit 1, likely a Neon cold start); re-run if it happens.
+- One stuck `RUNNING` execution (case_025) from a run that crashed on a DB error before the pool fix; `pnpm db:reset` clears it.
+- Next: browser pass on the console, a demo-video dry run, then replay (Phase 7) or the Daytona sandbox if time allows.
+- Run order: `pnpm trueforge`, `pnpm dev:mcp`, `pnpm dev:api`, `pnpm dev`, then open http://localhost:3000/app.
+
+**Not decided yet:** which MCP Skills. Record them here once decided.

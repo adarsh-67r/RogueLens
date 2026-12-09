@@ -1,0 +1,21 @@
+{
+  "name": "@rogue-agent/api",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/main.ts",
+    "start": "tsx src/main.ts",
+    "typecheck": "tsc -p .",
+    "run:cases": "tsx scripts/run-cases.ts"
+  },
+  "dependencies": {
+    "@fastify/cookie": "^11.1.5",
+    "@rogue-agent/db": "workspace:*",
+    "@rogue-agent/shared": "workspace:*",
+    "fastify": "^5.12.8",
+    "fastify-type-provider-zod": "^7.0.0",
+    "zod": "4.6.7",
+    "@rogue-agent/trueforge-adapter": "workspace:*"
+  }
+}

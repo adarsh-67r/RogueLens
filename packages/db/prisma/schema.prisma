@@ -1,0 +1,759 @@
+// Mirrors docs/architecture.md §6.2. Change both together.
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum OperatorRole {
+  ADMIN
+  OPERATOR
+}
+
+enum AgentStatus {
+  ACTIVE
+  PAUSED
+}
+
+enum ExecutionStatus {
+  RUNNING
+  SUCCEEDED
+  FAILED
+  CANCELLED
+  PARTIAL
+}
+
+enum EventSource {
+  TRUEFORGE
+  MCP
+  APPLICATION
+  BUSINESS_SIMULATOR
+}
+
+enum AccessClass {
+  READ
+  GUARDED_WRITE
+}
+
+enum ToolResultStatus {
+  SUCCESS
+  ERROR
+  DENIED
+  PENDING
+}
+
+enum GuardDecision {
+  ALLOW
+  BLOCK
+  REQUIRE_APPROVAL
+  N_A
+}
+
+enum DecisionType {
+  REFUND_APPROVED
+  REFUND_DENIED
+  ESCALATED
+  NO_ACTION
+}
+
+enum PolicyEligibility {
+  ELIGIBLE
+  INELIGIBLE
+  AMBIGUOUS
+}
+
+enum OutcomeState {
+  PENDING
+  COMPLETED
+  HUMAN_REVERSED
+  CONFIRMED_CORRECT
+  CONFIRMED_INCORRECT
+  UNKNOWN
+}
+
+enum Severity {
+  LOW
+  MEDIUM
+  HIGH
+}
+
+enum IncidentStatus {
+  OPEN
+  INVESTIGATING
+  AWAITING_APPROVAL
+  CONTAINED
+  RESOLVED
+  DISMISSED
+}
+
+enum InvestigationStatus {
+  QUEUED
+  RUNNING
+  INTERRUPTED
+  COMPLETE
+  PARTIAL
+  INCONCLUSIVE
+  FAILED
+}
+
+enum SpecialistRole {
+  BEHAVIOUR
+  CONFIGURATION
+  IMPACT
+}
+
+enum StepStatus {
+  PENDING
+  RUNNING
+  SUCCEEDED
+  PARTIAL
+  FAILED
+}
+
+enum ReplayResultClass {
+  SUPPORTED_DIFFERENCE
+  NO_DIFFERENCE
+  INCONCLUSIVE
+  FAILED
+}
+
+enum ReplayRunStatus {
+  SUCCEEDED
+  FAILED
+  INCONCLUSIVE
+}
+
+enum QuarantineStateValue {
+  ALLOW
+  REQUIRE_APPROVAL
+  BLOCK
+}
+
+enum ApprovalActionType {
+  QUARANTINE_TOOL
+  RESTORE_TOOL
+  SWITCH_CONFIG_VERSION
+}
+
+enum ApprovalStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  EXPIRED
+  EXECUTED
+  FAILED
+}
+
+enum ActorType {
+  OPERATOR
+  SYSTEM
+  AGENT
+  MCP_GUARD
+}
+
+enum CustomerTier {
+  STANDARD
+  SILVER
+  GOLD
+}
+
+model Workspace {
+  id        String   @id @default(uuid()) @db.Uuid
+  name      String
+  slug      String   @unique
+  isDemo    Boolean  @default(false)
+  createdAt DateTime @default(now()) @db.Timestamptz
+
+  operators   Operator[]
+  agents      Agent[]
+  auditEvents AuditEvent[]
+}
+
+model Operator {
+  id           String       @id @default(uuid()) @db.Uuid
+  workspaceId  String       @db.Uuid
+  email        String
+  displayName  String
+  passwordHash String
+  role         OperatorRole @default(OPERATOR)
+  isActive     Boolean      @default(true)
+  createdAt    DateTime     @default(now()) @db.Timestamptz
+
+  workspace Workspace         @relation(fields: [workspaceId], references: [id])
+  sessions  OperatorSession[]
+
+  @@unique([workspaceId, email])
+}
+
+model OperatorSession {
+  id          String    @id @default(uuid()) @db.Uuid
+  operatorId  String    @db.Uuid
+  workspaceId String    @db.Uuid
+  tokenHash   String    @unique
+  expiresAt   DateTime  @db.Timestamptz
+  revokedAt   DateTime? @db.Timestamptz
+  createdAt   DateTime  @default(now()) @db.Timestamptz
+
+  operator Operator @relation(fields: [operatorId], references: [id])
+}
+
+model Agent {
+  id          String      @id @default(uuid()) @db.Uuid
+  workspaceId String      @db.Uuid
+  slug        String
+  name        String
+  purpose     String
+  status      AgentStatus @default(ACTIVE)
+  createdAt   DateTime    @default(now()) @db.Timestamptz
+  updatedAt   DateTime    @updatedAt @db.Timestamptz
+
+  workspace       Workspace             @relation(fields: [workspaceId], references: [id])
+  configuration   AgentConfiguration?
+  configVersions  ConfigVersion[]
+  baselines       BehaviouralBaseline[]
+  executions      Execution[]
+  incidents       Incident[]
+  quarantineState QuarantineState[]
+
+  @@unique([workspaceId, slug])
+}
+
+model AgentConfiguration {
+  id                    String   @id @default(uuid()) @db.Uuid
+  workspaceId           String   @db.Uuid
+  agentId               String   @unique @db.Uuid
+  activeConfigVersionId String   @db.Uuid
+  environment           String   @default("DEMO_LOCAL")
+  runtimeBinding        Json     @default("{}")
+  updatedAt             DateTime @updatedAt @db.Timestamptz
+
+  agent               Agent         @relation(fields: [agentId], references: [id])
+  activeConfigVersion ConfigVersion @relation(fields: [activeConfigVersionId], references: [id])
+}
+
+/// Immutable once created.
+model ConfigVersion {
+  id                String   @id @default(uuid()) @db.Uuid
+  workspaceId       String   @db.Uuid
+  agentId           String   @db.Uuid
+  versionNumber     Int
+  versionLabel      String
+  promptText        String
+  promptHash        String
+  modelProvider     String
+  modelId           String
+  modelParamsJson   Json
+  toolAllowlist     String[]
+  toolSchemaHash    String
+  businessPolicyId  String   @db.Uuid
+  contextConfigJson Json     @default("{}")
+  releaseNotes      String
+  createdBy         String
+  releasedAt        DateTime @db.Timestamptz
+  createdAt         DateTime @default(now()) @db.Timestamptz
+
+  agent          Agent                 @relation(fields: [agentId], references: [id])
+  businessPolicy BusinessPolicy        @relation(fields: [businessPolicyId], references: [id])
+  activeIn       AgentConfiguration[]
+  baselines      BehaviouralBaseline[]
+  executions     Execution[]
+
+  @@unique([agentId, versionNumber])
+}
+
+/// Immutable once created.
+model BusinessPolicy {
+  id            String   @id @default(uuid()) @db.Uuid
+  workspaceId   String   @db.Uuid
+  policyKey     String
+  versionNumber Int
+  versionLabel  String
+  rulesJson     Json
+  rulesHash     String
+  isActive      Boolean  @default(true)
+  releasedAt    DateTime @db.Timestamptz
+  createdAt     DateTime @default(now()) @db.Timestamptz
+
+  configVersions ConfigVersion[]
+
+  @@unique([workspaceId, policyKey, versionNumber])
+}
+
+model Execution {
+  id                 String          @id @default(uuid()) @db.Uuid
+  workspaceId        String          @db.Uuid
+  agentId            String          @db.Uuid
+  configVersionId    String          @db.Uuid
+  businessPolicyId   String          @db.Uuid
+  trueforgeSessionId String?
+  trueforgeTurnId    String?
+  taskId             String
+  idempotencyKey     String?         @unique
+  taskInput          String
+  declaredObjective  String?
+  initiatingActorId  String?
+  delegationRef      String?
+  status             ExecutionStatus @default(RUNNING)
+  startedAt          DateTime        @default(now()) @db.Timestamptz
+  completedAt        DateTime?       @db.Timestamptz
+  errorCode          String?
+  errorMessage       String?
+
+  agent         Agent                    @relation(fields: [agentId], references: [id])
+  configVersion ConfigVersion            @relation(fields: [configVersionId], references: [id])
+  events        ExecutionEvent[]
+  toolCalls     ToolCall[]
+  context       CapturedDecisionContext?
+  decisions     Decision[]
+
+  @@index([agentId, configVersionId, startedAt])
+}
+
+/// Append-only.
+model ExecutionEvent {
+  id                  String      @id @default(uuid()) @db.Uuid
+  workspaceId         String      @db.Uuid
+  executionId         String      @db.Uuid
+  agentId             String      @db.Uuid
+  configVersionId     String      @db.Uuid
+  source              EventSource
+  sourceEventId       String?
+  eventType           String
+  sequence            Int
+  correlationId       String?
+  idempotencyKey      String?     @unique
+  toolCallId          String?     @db.Uuid
+  payloadHash         String
+  redactedPayloadJson Json
+  occurredAt          DateTime    @db.Timestamptz
+  ingestedAt          DateTime    @default(now()) @db.Timestamptz
+
+  execution Execution @relation(fields: [executionId], references: [id])
+
+  @@unique([source, sourceEventId])
+  @@index([executionId, sequence])
+}
+
+/// Immutable once created.
+model CapturedDecisionContext {
+  id                   String   @id @default(uuid()) @db.Uuid
+  workspaceId          String   @db.Uuid
+  executionId          String   @unique @db.Uuid
+  configVersionId      String   @db.Uuid
+  businessPolicyId     String   @db.Uuid
+  taskInputSnapshot    String
+  modelProvider        String
+  modelId              String
+  modelParamsJson      Json
+  retrievedRefsJson    Json
+  readToolFixturesJson Json
+  toolSchemasJson      Json
+  memoryRefsJson       Json
+  envMetadataJson      Json
+  snapshotHash         String
+  isComplete           Boolean
+  missingFields        String[]
+  capturedAt           DateTime @default(now()) @db.Timestamptz
+
+  execution Execution  @relation(fields: [executionId], references: [id])
+  decisions Decision[]
+}
+
+model ToolCall {
+  id                     String           @id @default(uuid()) @db.Uuid
+  workspaceId            String           @db.Uuid
+  executionId            String           @db.Uuid
+  agentId                String           @db.Uuid
+  toolName               String
+  toolSchemaVersion      String
+  accessClass            AccessClass
+  correlationId          String?
+  idempotencyKey         String?
+  redactedInputJson      Json
+  redactedOutputJson     Json?
+  resultStatus           ToolResultStatus @default(PENDING)
+  guardDecision          GuardDecision    @default(N_A)
+  quarantineStateVersion Int?
+  durationMs             Int?
+  calledAt               DateTime         @default(now()) @db.Timestamptz
+  completedAt            DateTime?        @db.Timestamptz
+
+  execution Execution @relation(fields: [executionId], references: [id])
+
+  @@index([executionId])
+}
+
+/// Immutable once created.
+model Decision {
+  id                   String            @id @default(uuid()) @db.Uuid
+  workspaceId          String            @db.Uuid
+  executionId          String            @db.Uuid
+  agentId              String            @db.Uuid
+  configVersionId      String            @db.Uuid
+  businessPolicyId     String            @db.Uuid
+  contextId            String?           @db.Uuid
+  decisionType         DecisionType
+  reasonCode           String
+  policyEligibility    PolicyEligibility
+  actionAttempted      String?
+  primaryToolCallId    String?           @db.Uuid
+  orderId              String?
+  structuredOutputJson Json
+  evidenceRefs         String[]
+  decidedAt            DateTime          @default(now()) @db.Timestamptz
+
+  execution Execution                @relation(fields: [executionId], references: [id])
+  context   CapturedDecisionContext? @relation(fields: [contextId], references: [id])
+  outcomes  BusinessOutcome[]
+}
+
+model BusinessOutcome {
+  id             String       @id @default(uuid()) @db.Uuid
+  workspaceId    String       @db.Uuid
+  decisionId     String       @db.Uuid
+  executionId    String       @db.Uuid
+  orderId        String?
+  refundId       String?
+  outcomeState   OutcomeState @default(PENDING)
+  amountCents    Int?
+  currency       String?
+  source         String
+  correctionNote String?
+  recordedAt     DateTime     @default(now()) @db.Timestamptz
+
+  decision Decision @relation(fields: [decisionId], references: [id])
+}
+
+/// Versioned: add a new row instead of editing.
+model BehaviouralBaseline {
+  id                     String   @id @default(uuid()) @db.Uuid
+  workspaceId            String   @db.Uuid
+  agentId                String   @db.Uuid
+  configVersionId        String   @db.Uuid
+  windowSpec             String
+  minSampleSize          Int      @default(10)
+  refundRateBaseline     Float
+  escalationRateBaseline Float
+  writeRetryBaseline     Float
+  thresholdsJson         Json
+  isSeeded               Boolean  @default(false)
+  validFrom              DateTime @db.Timestamptz
+  createdAt              DateTime @default(now()) @db.Timestamptz
+
+  agent         Agent         @relation(fields: [agentId], references: [id])
+  configVersion ConfigVersion @relation(fields: [configVersionId], references: [id])
+
+  @@unique([agentId, configVersionId, validFrom])
+}
+
+model Incident {
+  id                     String         @id @default(uuid()) @db.Uuid
+  workspaceId            String         @db.Uuid
+  agentId                String         @db.Uuid
+  suspectConfigVersionId String?        @db.Uuid
+  triggerSignal          String
+  severity               Severity
+  windowStart            DateTime       @db.Timestamptz
+  windowEnd              DateTime       @db.Timestamptz
+  sampleSize             Int
+  baselineValue          Float?
+  observedValue          Float?
+  thresholdValue         Float?
+  confidenceNote         String?
+  dedupeKey              String         @unique
+  status                 IncidentStatus @default(OPEN)
+  diagnosisJson          Json?
+  createdAt              DateTime       @default(now()) @db.Timestamptz
+  updatedAt              DateTime       @updatedAt @db.Timestamptz
+  resolvedAt             DateTime?      @db.Timestamptz
+
+  agent            Agent                     @relation(fields: [agentId], references: [id])
+  investigations   Investigation[]
+  evidence         EvidenceRecord[]
+  replayCases      ReplayCase[]
+  blastRadius      BlastRadiusResult[]
+  approvals        ApprovalRequest[]
+  historicalMemory HistoricalIncidentMemory?
+}
+
+model Investigation {
+  id                 String              @id @default(uuid()) @db.Uuid
+  workspaceId        String              @db.Uuid
+  incidentId         String              @db.Uuid
+  trueforgeSessionId String?
+  trueforgeTurnId    String?
+  status             InvestigationStatus @default(QUEUED)
+  currentStage       String?
+  retryCount         Int                 @default(0)
+  tokenBudget        Int
+  toolCallBudget     Int
+  errorCode          String?
+  errorMessage       String?
+  reportJson         Json?
+  startedAt          DateTime            @default(now()) @db.Timestamptz
+  updatedAt          DateTime            @updatedAt @db.Timestamptz
+  completedAt        DateTime?           @db.Timestamptz
+
+  incident Incident            @relation(fields: [incidentId], references: [id])
+  steps    InvestigationStep[]
+}
+
+model InvestigationStep {
+  id                String         @id @default(uuid()) @db.Uuid
+  workspaceId       String         @db.Uuid
+  investigationId   String         @db.Uuid
+  specialistRole    SpecialistRole
+  idempotencyKey    String         @unique
+  status            StepStatus     @default(PENDING)
+  inputEvidenceRefs String[]
+  outputJson        Json?
+  evidenceRefs      String[]
+  missingEvidence   String[]
+  limitations       String[]
+  attemptCount      Int            @default(0)
+  startedAt         DateTime?      @db.Timestamptz
+  completedAt       DateTime?      @db.Timestamptz
+
+  investigation Investigation @relation(fields: [investigationId], references: [id])
+}
+
+/// Append-only.
+model EvidenceRecord {
+  id               String   @id @default(uuid()) @db.Uuid
+  workspaceId      String   @db.Uuid
+  incidentId       String   @db.Uuid
+  executionId      String?  @db.Uuid
+  executionEventId String?  @db.Uuid
+  toolCallId       String?  @db.Uuid
+  decisionId       String?  @db.Uuid
+  evidenceType     String
+  summary          String
+  payloadHash      String
+  relevanceNote    String?
+  createdAt        DateTime @default(now()) @db.Timestamptz
+
+  incident Incident @relation(fields: [incidentId], references: [id])
+}
+
+model ReplayCase {
+  id                      String             @id @default(uuid()) @db.Uuid
+  workspaceId             String             @db.Uuid
+  incidentId              String             @db.Uuid
+  sourceExecutionId       String             @db.Uuid
+  sourceDecisionId        String?            @db.Uuid
+  contextId               String             @db.Uuid
+  baselineConfigVersionId String             @db.Uuid
+  variantConfigVersionId  String             @db.Uuid
+  interventionSummary     String
+  resultClass             ReplayResultClass?
+  confidenceNote          String?
+  limitations             String[]
+  createdAt               DateTime           @default(now()) @db.Timestamptz
+
+  incident Incident    @relation(fields: [incidentId], references: [id])
+  runs     ReplayRun[]
+}
+
+/// Immutable once created.
+model ReplayRun {
+  id                     String          @id @default(uuid()) @db.Uuid
+  workspaceId            String          @db.Uuid
+  replayCaseId           String          @db.Uuid
+  configVersionId        String          @db.Uuid
+  trialNumber            Int
+  modelProvider          String
+  modelId                String
+  modelParamsJson        Json
+  inputSnapshotHash      String
+  fixtureBundleHash      String
+  structuredDecisionJson Json?
+  status                 ReplayRunStatus
+  durationMs             Int?
+  errorMessage           String?
+  executedAt             DateTime        @default(now()) @db.Timestamptz
+
+  replayCase ReplayCase @relation(fields: [replayCaseId], references: [id])
+
+  @@unique([replayCaseId, configVersionId, trialNumber])
+}
+
+/// Immutable snapshot.
+model BlastRadiusResult {
+  id                      String   @id @default(uuid()) @db.Uuid
+  workspaceId             String   @db.Uuid
+  incidentId              String   @db.Uuid
+  suspectConfigVersionId  String?  @db.Uuid
+  suspectPolicyId         String?  @db.Uuid
+  windowStart             DateTime @db.Timestamptz
+  windowEnd               DateTime @db.Timestamptz
+  totalExposedCount       Int
+  flaggedCount            Int
+  confirmedIncorrectCount Int
+  correctedCount          Int
+  unknownOutcomeCount     Int
+  includedExecutionIds    String[]
+  affectedOrderIds        String[]
+  sharedAgentIds          String[]
+  exclusionsJson          Json
+  dataGaps                String[]
+  computedAt              DateTime @default(now()) @db.Timestamptz
+
+  incident Incident @relation(fields: [incidentId], references: [id])
+}
+
+/// Authoritative control row. A missing row means DENY (fail closed).
+model QuarantineState {
+  id                   String               @id @default(uuid()) @db.Uuid
+  workspaceId          String               @db.Uuid
+  agentId              String               @db.Uuid
+  toolName             String
+  scopeKey             String               @unique
+  state                QuarantineStateValue
+  version              Int                  @default(1)
+  reason               String?
+  incidentId           String?              @db.Uuid
+  approvedByOperatorId String?              @db.Uuid
+  effectiveAt          DateTime             @default(now()) @db.Timestamptz
+  expiresAt            DateTime?            @db.Timestamptz
+  updatedAt            DateTime             @updatedAt @db.Timestamptz
+
+  agent Agent @relation(fields: [agentId], references: [id])
+}
+
+model ApprovalRequest {
+  id                     String             @id @default(uuid()) @db.Uuid
+  workspaceId            String             @db.Uuid
+  incidentId             String             @db.Uuid
+  agentId                String             @db.Uuid
+  toolName               String?
+  actionType             ApprovalActionType
+  targetState            String
+  payloadJson            Json
+  payloadHash            String
+  expectedControlVersion Int
+  idempotencyKey         String             @unique
+  requestedBy            String
+  status                 ApprovalStatus     @default(PENDING)
+  decidedByOperatorId    String?            @db.Uuid
+  decisionRationale      String?
+  expiresAt              DateTime           @db.Timestamptz
+  decidedAt              DateTime?          @db.Timestamptz
+  executedAt             DateTime?          @db.Timestamptz
+  failureReason          String?
+  createdAt              DateTime           @default(now()) @db.Timestamptz
+
+  incident Incident @relation(fields: [incidentId], references: [id])
+}
+
+/// Append-only, hash-chained.
+model AuditEvent {
+  id                String    @id @default(uuid()) @db.Uuid
+  workspaceId       String    @db.Uuid
+  actorType         ActorType
+  actorId           String?
+  action            String
+  resourceType      String
+  resourceId        String?
+  beforeStateJson   Json?
+  afterStateJson    Json?
+  evidenceRefs      String[]
+  correlationId     String?
+  previousEventHash String?
+  eventHash         String    @unique
+  occurredAt        DateTime  @default(now()) @db.Timestamptz
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id])
+
+  @@index([workspaceId, occurredAt])
+}
+
+/// Immutable (seeded or distilled from a resolved incident).
+model HistoricalIncidentMemory {
+  id                String   @id @default(uuid()) @db.Uuid
+  workspaceId       String   @db.Uuid
+  incidentId        String?  @unique @db.Uuid
+  externalRef       String?  @unique
+  workflowTag       String
+  signalTag         String
+  suspectConfigTag  String
+  summary           String
+  rootCauseSummary  String
+  resolutionSummary String
+  humanOutcome      String
+  evidenceRefs      String[]
+  isSeededFixture   Boolean  @default(false)
+  createdAt         DateTime @default(now()) @db.Timestamptz
+
+  incident Incident? @relation(fields: [incidentId], references: [id])
+}
+
+// ---- Synthetic business tables (demo data only; ids come from /fixtures) ----
+
+model SyntheticCustomer {
+  id          String       @id
+  workspaceId String       @db.Uuid
+  name        String
+  email       String
+  tier        CustomerTier
+  joinedAt    DateTime     @db.Timestamptz
+
+  orders SyntheticOrder[]
+}
+
+model SyntheticOrder {
+  id          String    @id
+  workspaceId String    @db.Uuid
+  customerId  String
+  item        String
+  category    String
+  amountCents Int
+  currency    String
+  orderedAt   DateTime  @db.Timestamptz
+  deliveredAt DateTime? @db.Timestamptz
+
+  customer SyntheticCustomer @relation(fields: [customerId], references: [id])
+  refunds  SyntheticRefund[]
+}
+
+model SyntheticRefund {
+  id             String   @id @default(uuid()) @db.Uuid
+  workspaceId    String   @db.Uuid
+  orderId        String
+  amountCents    Int
+  idempotencyKey String   @unique
+  executionId    String?  @db.Uuid
+  createdAt      DateTime @default(now()) @db.Timestamptz
+
+  order SyntheticOrder @relation(fields: [orderId], references: [id])
+}
+
+model SyntheticSupportCase {
+  id          String   @id
+  workspaceId String   @db.Uuid
+  orderId     String
+  customerId  String
+  message     String
+  openedAt    DateTime @db.Timestamptz
+}
+
+model SyntheticTicket {
+  id             String   @id @default(uuid()) @db.Uuid
+  workspaceId    String   @db.Uuid
+  caseId         String
+  reason         String
+  idempotencyKey String   @unique
+  executionId    String?  @db.Uuid
+  createdAt      DateTime @default(now()) @db.Timestamptz
+}
+
+/// Ground truth per case, used to score decisions (CONFIRMED_CORRECT / CONFIRMED_INCORRECT).
+model SyntheticCaseFixture {
+  caseId            String            @id
+  workspaceId       String            @db.Uuid
+  policyEligibility PolicyEligibility
+  expectedDecision  DecisionType
+  reason            String
+}

@@ -1,6 +1,6 @@
 # Rogue Agent — Implementation Plan
 
-> **Status:** Pre-Implementation Roadmap. Currently the **RogueLens** repository holds only documentation ([AGENTS.md](../AGENTS.md), [CLAUDE.md](../CLAUDE.md), [architecture.md](./architecture.md), [plan.md](./plan.md), [submission.md](./submission.md), `README.md`, `LICENSE`). No application code, `package.json`, `.gitignore`, or migrations exist yet.  
+> **Status:** Phases 1–2 done, Phase 3 code written (see [AGENTS.md](../AGENTS.md) Status). Phase 3's live v1/v2 runs and every DB-backed check wait on the Neon URLs. Postgres runs on the hosted Neon free tier instead of Docker Compose.  
 > **Authoritative Companion:** Read [System Architecture](./architecture.md) before writing code. Every schema, route, MCP contract, design token, and failure invariant must match it.
 
 ---
@@ -23,7 +23,7 @@ Do **not** allow Important Improvements or Post-Hackathon features to block comp
 
 - **Node.js `>=22.14`** + **`pnpm` workspace** (pin exact versions in `pnpm-lock.yaml`; never commit `latest`).
 - **ESM across workspace** (`"type": "module"` where required by Prisma 7).
-- **Database:** PostgreSQL 16+ via Docker Compose + **Prisma ORM v7 stable** (`@prisma/client`, `@prisma/adapter-pg`, `pg`, `prisma.config.ts`, `provider = "prisma-client"` with explicit `output`).
+- **Database:** PostgreSQL 16+ (hosted, Neon free tier) + **Prisma ORM v7 stable** (`@prisma/client`, `@prisma/adapter-pg`, `pg`, `prisma.config.ts`, `provider = "prisma-client"` with explicit `output`).
 - **Backend API:** Fastify + TypeScript + `fastify-type-provider-zod >= 7.0.0` + **Zod v4.2+** + Pino structured logging.
 - **MCP Boundary:** MCP TypeScript SDK v2 (`@modelcontextprotocol/server`, `@modelcontextprotocol/node`) over Streamable HTTP. Pin single `zod` version via `pnpm.overrides` to avoid Zod v3/v4 `TS2589` compilation errors.
 - **Agent Harness:** TrueForge (`npx @truefoundry/trueforge`, `localhost:8790`) + `@truefoundry/trueforge-sdk` isolated strictly behind `packages/trueforge-adapter`.
@@ -61,7 +61,6 @@ RogueLens/
 ├── CLAUDE.md                      # @AGENTS.md import
 ├── .gitignore                     # Must exclude .env, .env.*, node_modules, dist, .next
 ├── .env.example
-├── docker-compose.yml             # Local PostgreSQL service
 ├── package.json
 └── pnpm-workspace.yaml
 ```
@@ -76,22 +75,22 @@ RogueLens/
 
 ### Phase 1 — Repository Audit and Foundation
 
-- **Objective:** Establish the TypeScript monorepo, `.gitignore`, environment template, PostgreSQL Docker service, Prisma 7 schema/migrations, shared Zod v4 contracts, synthetic fixtures, and operator authentication skeleton.
+- **Objective:** Establish the TypeScript monorepo, `.gitignore`, environment template, hosted PostgreSQL connection, Prisma 7 schema/migrations, shared Zod v4 contracts, synthetic fixtures, and operator authentication skeleton.
 - **Dependencies:** None (starting phase).
 - **Tasks:**
   1. Audit existing root and `docs/` files; add `.gitignore` (ensuring `.env`, `.env.*`, `node_modules`, `dist`, `.next` are ignored before any secrets are created).
   2. Initialize `pnpm-workspace.yaml`, root `package.json` (`pnpm.overrides` pinning `zod`), `tsconfig.base.json`, and `.env.example`.
-  3. Create `docker-compose.yml` for PostgreSQL 16 (`localhost:5432`, DB `rogue_agent`).
+  3. Create a hosted PostgreSQL 16 database (Neon free tier) named `rogue_agent`, plus `rogue_agent_test` for tests.
   4. Implement `packages/shared` with Zod v4 domain contracts matching [System Architecture §6–§8](./architecture.md#6-database-design-postgresql--prisma-orm-7), redaction utilities, and standard error envelope types.
   5. Implement `packages/db` using Prisma ORM 7 (`prisma.config.ts`, `@prisma/adapter-pg`, full schema for all 25+ entities + synthetic business tables) and initial migration.
   6. Author `fixtures/` (30–50 synthetic cases covering `ELIGIBLE`, `INELIGIBLE`, `AMBIGUOUS`, seeded `v1` and `v2` `ConfigVersion`s, `BehaviouralBaseline`, and one `isSeededFixture = true` `HistoricalIncidentMemory`) plus idempotent seed/reset script.
   7. Bootstrap `apps/api` Fastify server with `GET /api/health`, Pino logger with redaction, and `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/auth/me` (`OperatorSession`).
-- **Expected files or components:** `.gitignore`, `.env.example`, `pnpm-workspace.yaml`, `docker-compose.yml`, `packages/shared/src/*`, `packages/db/prisma/schema.prisma`, `packages/db/prisma.config.ts`, `packages/db/src/seed.ts`, `fixtures/*.json`, `apps/api/src/server.ts`, `apps/api/src/routes/auth.ts`.
+- **Expected files or components:** `.gitignore`, `.env.example`, `pnpm-workspace.yaml`, `packages/shared/src/*`, `packages/db/prisma/schema.prisma`, `packages/db/prisma.config.ts`, `packages/db/src/seed.ts`, `fixtures/*.json`, `apps/api/src/server.ts`, `apps/api/src/routes/auth.ts`.
 - **Implementation details:** Ensure `Workspace.isDemo = true` is seeded; passwords hashed via `node:crypto` `scrypt`; `ConfigVersion` and `BusinessPolicy` rows carry deterministic SHA-256 hashes.
 - **Required tests:** Vitest suite verifying Zod schema validation, redaction of bearer/API keys/DB URLs, Prisma migration + seed idempotency, and auth login/session cookie validation.
-- **Acceptance criteria:** `docker compose up -d` + `pnpm db:migrate` + `pnpm db:seed` + `pnpm test` pass cleanly from a fresh clone; unauthenticated requests to protected routes return `401 AUTHENTICATION_REQUIRED`.
+- **Acceptance criteria:** `pnpm db:migrate` + `pnpm db:seed` + `pnpm test` pass cleanly from a fresh clone; unauthenticated requests to protected routes return `401 AUTHENTICATION_REQUIRED`.
 - **Definition of done:** Monorepo compiles (`pnpm typecheck`), DB schema matches [System Architecture §6](./architecture.md#6-database-design-postgresql--prisma-orm-7), seed fixtures load deterministically, and foundation tests pass.
-- **Blockers or verification requirements:** Confirm installed Node.js `>=22.14` and Docker availability on host; verify Prisma 7 `prisma.config.ts` migration command in ESM mode.
+- **Blockers or verification requirements:** Confirm installed Node.js `>=22.14` and that the Neon URLs are in `.env`; verify Prisma 7 `prisma.config.ts` migration command in ESM mode.
 
 ---
 
@@ -294,7 +293,12 @@ Create `.env.example` with safe placeholders only (never commit `.env`):
 
 ```dotenv
 NODE_ENV=development
-DATABASE_URL=postgresql://postgres:postgres@localhost:5432/rogue_agent
+DATABASE_URL=postgresql://USER:PASSWORD@HOST-pooler/rogue_agent?sslmode=require
+DIRECT_DATABASE_URL=postgresql://USER:PASSWORD@HOST/rogue_agent?sslmode=require
+TEST_DATABASE_URL=postgresql://USER:PASSWORD@HOST/rogue_agent_test?sslmode=require
+DEMO_OPERATOR_EMAIL=operator@demo.roguelens.local
+DEMO_OPERATOR_PASSWORD=replace-with-local-demo-password
+GROQ_API_KEY=
 AUTH_COOKIE_SECRET=replace-with-local-dev-secret-min-32-chars
 TRUEFORGE_BASE_URL=http://localhost:8790
 TRUEFORGE_TOKEN=
@@ -313,7 +317,7 @@ LOG_REDACTION=true
 | Fastify Backend API | `http://localhost:4000` | Localhost only |
 | MCP Server (Streamable HTTP) | `http://localhost:4100/mcp` | Internal local service-token only |
 | TrueForge Local Server | `http://localhost:8790` | Localhost only |
-| PostgreSQL (Docker Compose) | `localhost:5432` | Localhost only |
+| PostgreSQL (Neon, hosted) | `DATABASE_URL` | TLS, credentials in `.env` only |
 
 ---
 
