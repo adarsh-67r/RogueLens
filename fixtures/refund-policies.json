@@ -1,0 +1,16 @@
+[
+  {
+    "policyKey": "refunds",
+    "versionNumber": 1,
+    "versionLabel": "v1",
+    "releasedAt": "2026-09-01T00:00:00.000Z",
+    "rules": {
+      "refundWindowDays": 30,
+      "maxAutoRefundCents": 500000,
+      "ineligibleCategories": [
+        "digital_goods",
+        "final_sale"
+      ]
+    }
+  }
+]

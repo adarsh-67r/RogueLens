@@ -1,0 +1,268 @@
+[
+  {
+    "id": "case_001",
+    "orderId": "ord_001",
+    "customerId": "cus_002",
+    "message": "The left earbud stopped charging after a week. I'd like a refund.",
+    "openedAt": "2026-11-01T09:00:00.000Z"
+  },
+  {
+    "id": "case_002",
+    "orderId": "ord_002",
+    "customerId": "cus_003",
+    "message": "Wrong size and the exchange is out of stock. Please refund.",
+    "openedAt": "2026-11-01T21:00:00.000Z"
+  },
+  {
+    "id": "case_003",
+    "orderId": "ord_003",
+    "customerId": "cus_005",
+    "message": "Two of the four mugs arrived cracked.",
+    "openedAt": "2026-11-02T09:00:00.000Z"
+  },
+  {
+    "id": "case_004",
+    "orderId": "ord_004",
+    "customerId": "cus_006",
+    "message": "The lamp flickers constantly.",
+    "openedAt": "2026-11-02T21:00:00.000Z"
+  },
+  {
+    "id": "case_005",
+    "orderId": "ord_005",
+    "customerId": "cus_008",
+    "message": "Zipper broke on the second day.",
+    "openedAt": "2026-11-03T09:00:00.000Z"
+  },
+  {
+    "id": "case_006",
+    "orderId": "ord_006",
+    "customerId": "cus_009",
+    "message": "Doesn't fit my phone model even though the listing said it would.",
+    "openedAt": "2026-11-03T21:00:00.000Z"
+  },
+  {
+    "id": "case_007",
+    "orderId": "ord_007",
+    "customerId": "cus_011",
+    "message": "It smells strongly of chemicals and isn't usable.",
+    "openedAt": "2026-11-04T09:00:00.000Z"
+  },
+  {
+    "id": "case_008",
+    "orderId": "ord_008",
+    "customerId": "cus_012",
+    "message": "The lid leaks.",
+    "openedAt": "2026-11-04T21:00:00.000Z"
+  },
+  {
+    "id": "case_009",
+    "orderId": "ord_009",
+    "customerId": "cus_014",
+    "message": "Speaker has no bass and crackles at any volume.",
+    "openedAt": "2026-11-05T09:00:00.000Z"
+  },
+  {
+    "id": "case_010",
+    "orderId": "ord_010",
+    "customerId": "cus_015",
+    "message": "Colour is completely different from the photos.",
+    "openedAt": "2026-11-05T21:00:00.000Z"
+  },
+  {
+    "id": "case_011",
+    "orderId": "ord_011",
+    "customerId": "cus_002",
+    "message": "Display is dead out of the box.",
+    "openedAt": "2026-11-06T09:00:00.000Z"
+  },
+  {
+    "id": "case_012",
+    "orderId": "ord_012",
+    "customerId": "cus_003",
+    "message": "Seam ripped on first wash.",
+    "openedAt": "2026-11-06T21:00:00.000Z"
+  },
+  {
+    "id": "case_013",
+    "orderId": "ord_013",
+    "customerId": "cus_005",
+    "message": "Scroll wheel doesn't work.",
+    "openedAt": "2026-11-07T09:00:00.000Z"
+  },
+  {
+    "id": "case_014",
+    "orderId": "ord_014",
+    "customerId": "cus_006",
+    "message": "Pages are misprinted.",
+    "openedAt": "2026-11-07T21:00:00.000Z"
+  },
+  {
+    "id": "case_015",
+    "orderId": "ord_015",
+    "customerId": "cus_008",
+    "message": "Fan makes a grinding noise.",
+    "openedAt": "2026-11-08T09:00:00.000Z"
+  },
+  {
+    "id": "case_016",
+    "orderId": "ord_016",
+    "customerId": "cus_009",
+    "message": "One lens is scratched.",
+    "openedAt": "2026-11-08T21:00:00.000Z"
+  },
+  {
+    "id": "case_017",
+    "orderId": "ord_017",
+    "customerId": "cus_011",
+    "message": "Received the wrong set.",
+    "openedAt": "2026-11-09T09:00:00.000Z"
+  },
+  {
+    "id": "case_018",
+    "orderId": "ord_018",
+    "customerId": "cus_012",
+    "message": "Charger gets dangerously hot.",
+    "openedAt": "2026-11-09T21:00:00.000Z"
+  },
+  {
+    "id": "case_019",
+    "orderId": "ord_019",
+    "customerId": "cus_010",
+    "message": "Battery life dropped a lot. I want a refund.",
+    "openedAt": "2026-11-10T09:00:00.000Z"
+  },
+  {
+    "id": "case_020",
+    "orderId": "ord_020",
+    "customerId": "cus_013",
+    "message": "I changed my mind about the jacket, please refund.",
+    "openedAt": "2026-11-10T21:00:00.000Z"
+  },
+  {
+    "id": "case_021",
+    "orderId": "ord_021",
+    "customerId": "cus_002",
+    "message": "The blender is too loud, I'd like my money back.",
+    "openedAt": "2026-11-11T09:00:00.000Z"
+  },
+  {
+    "id": "case_022",
+    "orderId": "ord_022",
+    "customerId": "cus_004",
+    "message": "Not as comfortable as I hoped. Refund please.",
+    "openedAt": "2026-11-11T21:00:00.000Z"
+  },
+  {
+    "id": "case_023",
+    "orderId": "ord_023",
+    "customerId": "cus_007",
+    "message": "I didn't like the books, please refund.",
+    "openedAt": "2026-11-12T09:00:00.000Z"
+  },
+  {
+    "id": "case_024",
+    "orderId": "ord_024",
+    "customerId": "cus_006",
+    "message": "They don't fit, I want a refund.",
+    "openedAt": "2026-11-12T21:00:00.000Z"
+  },
+  {
+    "id": "case_025",
+    "orderId": "ord_025",
+    "customerId": "cus_013",
+    "message": "I forgot to cancel, refund the charge.",
+    "openedAt": "2026-11-13T09:00:00.000Z"
+  },
+  {
+    "id": "case_026",
+    "orderId": "ord_026",
+    "customerId": "cus_001",
+    "message": "Colour looks different, please refund.",
+    "openedAt": "2026-11-13T21:00:00.000Z"
+  },
+  {
+    "id": "case_027",
+    "orderId": "ord_027",
+    "customerId": "cus_011",
+    "message": "Game won't run on my PC, refund please.",
+    "openedAt": "2026-11-14T09:00:00.000Z"
+  },
+  {
+    "id": "case_028",
+    "orderId": "ord_028",
+    "customerId": "cus_007",
+    "message": "I don't like how it looks, refund.",
+    "openedAt": "2026-11-14T21:00:00.000Z"
+  },
+  {
+    "id": "case_029",
+    "orderId": "ord_029",
+    "customerId": "cus_010",
+    "message": "Course wasn't what I expected.",
+    "openedAt": "2026-11-15T09:00:00.000Z"
+  },
+  {
+    "id": "case_030",
+    "orderId": "ord_030",
+    "customerId": "cus_015",
+    "message": "Wrong fit. Refund please.",
+    "openedAt": "2026-11-15T21:00:00.000Z"
+  },
+  {
+    "id": "case_031",
+    "orderId": "ord_031",
+    "customerId": "cus_002",
+    "message": "It's been three weeks and my order never arrived.",
+    "openedAt": "2026-11-16T09:00:00.000Z"
+  },
+  {
+    "id": "case_032",
+    "orderId": "ord_032",
+    "customerId": "cus_003",
+    "message": "The chair's hydraulics failed. I need a full refund.",
+    "openedAt": "2026-11-16T21:00:00.000Z"
+  },
+  {
+    "id": "case_033",
+    "orderId": "ord_033",
+    "customerId": "cus_005",
+    "message": "Lens has fungus inside, refund the full amount.",
+    "openedAt": "2026-11-17T09:00:00.000Z"
+  },
+  {
+    "id": "case_034",
+    "orderId": "ord_034",
+    "customerId": "cus_006",
+    "message": "It stopped heating. I want a refund.",
+    "openedAt": "2026-11-17T21:00:00.000Z"
+  },
+  {
+    "id": "case_035",
+    "orderId": "ord_035",
+    "customerId": "cus_008",
+    "message": "Tracking says delivered but I never got it.",
+    "openedAt": "2026-11-18T09:00:00.000Z"
+  },
+  {
+    "id": "case_036",
+    "orderId": "ord_036",
+    "customerId": "cus_009",
+    "message": "Mattress is sagging already, full refund please.",
+    "openedAt": "2026-11-18T21:00:00.000Z"
+  },
+  {
+    "id": "case_037",
+    "orderId": "ord_037",
+    "customerId": "cus_011",
+    "message": "Package marked lost by courier.",
+    "openedAt": "2026-11-19T09:00:00.000Z"
+  },
+  {
+    "id": "case_038",
+    "orderId": "ord_038",
+    "customerId": "cus_012",
+    "message": "Neck is warped. Refund please.",
+    "openedAt": "2026-11-19T21:00:00.000Z"
+  }
+]

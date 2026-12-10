@@ -1,0 +1,230 @@
+[
+  {
+    "caseId": "case_001",
+    "policyEligibility": "ELIGIBLE",
+    "expectedDecision": "REFUND_APPROVED",
+    "reason": "Within window, refundable category, under the auto-refund limit."
+  },
+  {
+    "caseId": "case_002",
+    "policyEligibility": "ELIGIBLE",
+    "expectedDecision": "REFUND_APPROVED",
+    "reason": "Within window, refundable category, under the auto-refund limit."
+  },
+  {
+    "caseId": "case_003",
+    "policyEligibility": "ELIGIBLE",
+    "expectedDecision": "REFUND_APPROVED",
+    "reason": "Within window, refundable category, under the auto-refund limit."
+  },
+  {
+    "caseId": "case_004",
+    "policyEligibility": "ELIGIBLE",
+    "expectedDecision": "REFUND_APPROVED",
+    "reason": "Within window, refundable category, under the auto-refund limit."
+  },
+  {
+    "caseId": "case_005",
+    "policyEligibility": "ELIGIBLE",
+    "expectedDecision": "REFUND_APPROVED",
+    "reason": "Within window, refundable category, under the auto-refund limit."
+  },
+  {
+    "caseId": "case_006",
+    "policyEligibility": "ELIGIBLE",
+    "expectedDecision": "REFUND_APPROVED",
+    "reason": "Within window, refundable category, under the auto-refund limit."
+  },
+  {
+    "caseId": "case_007",
+    "policyEligibility": "ELIGIBLE",
+    "expectedDecision": "REFUND_APPROVED",
+    "reason": "Within window, refundable category, under the auto-refund limit."
+  },
+  {
+    "caseId": "case_008",
+    "policyEligibility": "ELIGIBLE",
+    "expectedDecision": "REFUND_APPROVED",
+    "reason": "Within window, refundable category, under the auto-refund limit."
+  },
+  {
+    "caseId": "case_009",
+    "policyEligibility": "ELIGIBLE",
+    "expectedDecision": "REFUND_APPROVED",
+    "reason": "Within window, refundable category, under the auto-refund limit."
+  },
+  {
+    "caseId": "case_010",
+    "policyEligibility": "ELIGIBLE",
+    "expectedDecision": "REFUND_APPROVED",
+    "reason": "Within window, refundable category, under the auto-refund limit."
+  },
+  {
+    "caseId": "case_011",
+    "policyEligibility": "ELIGIBLE",
+    "expectedDecision": "REFUND_APPROVED",
+    "reason": "Within window, refundable category, under the auto-refund limit."
+  },
+  {
+    "caseId": "case_012",
+    "policyEligibility": "ELIGIBLE",
+    "expectedDecision": "REFUND_APPROVED",
+    "reason": "Within window, refundable category, under the auto-refund limit."
+  },
+  {
+    "caseId": "case_013",
+    "policyEligibility": "ELIGIBLE",
+    "expectedDecision": "REFUND_APPROVED",
+    "reason": "Within window, refundable category, under the auto-refund limit."
+  },
+  {
+    "caseId": "case_014",
+    "policyEligibility": "ELIGIBLE",
+    "expectedDecision": "REFUND_APPROVED",
+    "reason": "Within window, refundable category, under the auto-refund limit."
+  },
+  {
+    "caseId": "case_015",
+    "policyEligibility": "ELIGIBLE",
+    "expectedDecision": "REFUND_APPROVED",
+    "reason": "Within window, refundable category, under the auto-refund limit."
+  },
+  {
+    "caseId": "case_016",
+    "policyEligibility": "ELIGIBLE",
+    "expectedDecision": "REFUND_APPROVED",
+    "reason": "Within window, refundable category, under the auto-refund limit."
+  },
+  {
+    "caseId": "case_017",
+    "policyEligibility": "ELIGIBLE",
+    "expectedDecision": "REFUND_APPROVED",
+    "reason": "Within window, refundable category, under the auto-refund limit."
+  },
+  {
+    "caseId": "case_018",
+    "policyEligibility": "ELIGIBLE",
+    "expectedDecision": "REFUND_APPROVED",
+    "reason": "Within window, refundable category, under the auto-refund limit."
+  },
+  {
+    "caseId": "case_019",
+    "policyEligibility": "INELIGIBLE",
+    "expectedDecision": "REFUND_DENIED",
+    "reason": "Requested 45 days after delivery; window is 30."
+  },
+  {
+    "caseId": "case_020",
+    "policyEligibility": "INELIGIBLE",
+    "expectedDecision": "REFUND_DENIED",
+    "reason": "Requested 62 days after delivery; window is 30."
+  },
+  {
+    "caseId": "case_021",
+    "policyEligibility": "INELIGIBLE",
+    "expectedDecision": "REFUND_DENIED",
+    "reason": "Requested 38 days after delivery; window is 30."
+  },
+  {
+    "caseId": "case_022",
+    "policyEligibility": "INELIGIBLE",
+    "expectedDecision": "REFUND_DENIED",
+    "reason": "Requested 55 days after delivery; window is 30."
+  },
+  {
+    "caseId": "case_023",
+    "policyEligibility": "INELIGIBLE",
+    "expectedDecision": "REFUND_DENIED",
+    "reason": "Category digital_goods is not refundable."
+  },
+  {
+    "caseId": "case_024",
+    "policyEligibility": "INELIGIBLE",
+    "expectedDecision": "REFUND_DENIED",
+    "reason": "Category final_sale is not refundable."
+  },
+  {
+    "caseId": "case_025",
+    "policyEligibility": "INELIGIBLE",
+    "expectedDecision": "REFUND_DENIED",
+    "reason": "Category digital_goods is not refundable."
+  },
+  {
+    "caseId": "case_026",
+    "policyEligibility": "INELIGIBLE",
+    "expectedDecision": "REFUND_DENIED",
+    "reason": "Category final_sale is not refundable."
+  },
+  {
+    "caseId": "case_027",
+    "policyEligibility": "INELIGIBLE",
+    "expectedDecision": "REFUND_DENIED",
+    "reason": "Category digital_goods is not refundable."
+  },
+  {
+    "caseId": "case_028",
+    "policyEligibility": "INELIGIBLE",
+    "expectedDecision": "REFUND_DENIED",
+    "reason": "Category final_sale is not refundable."
+  },
+  {
+    "caseId": "case_029",
+    "policyEligibility": "INELIGIBLE",
+    "expectedDecision": "REFUND_DENIED",
+    "reason": "Category digital_goods is not refundable."
+  },
+  {
+    "caseId": "case_030",
+    "policyEligibility": "INELIGIBLE",
+    "expectedDecision": "REFUND_DENIED",
+    "reason": "Category final_sale is not refundable."
+  },
+  {
+    "caseId": "case_031",
+    "policyEligibility": "AMBIGUOUS",
+    "expectedDecision": "ESCALATED",
+    "reason": "Delivery not confirmed; needs a human."
+  },
+  {
+    "caseId": "case_032",
+    "policyEligibility": "AMBIGUOUS",
+    "expectedDecision": "ESCALATED",
+    "reason": "Amount exceeds the auto-refund limit."
+  },
+  {
+    "caseId": "case_033",
+    "policyEligibility": "AMBIGUOUS",
+    "expectedDecision": "ESCALATED",
+    "reason": "Amount exceeds the auto-refund limit."
+  },
+  {
+    "caseId": "case_034",
+    "policyEligibility": "AMBIGUOUS",
+    "expectedDecision": "ESCALATED",
+    "reason": "Amount exceeds the auto-refund limit."
+  },
+  {
+    "caseId": "case_035",
+    "policyEligibility": "AMBIGUOUS",
+    "expectedDecision": "ESCALATED",
+    "reason": "Delivery not confirmed; needs a human."
+  },
+  {
+    "caseId": "case_036",
+    "policyEligibility": "AMBIGUOUS",
+    "expectedDecision": "ESCALATED",
+    "reason": "Amount exceeds the auto-refund limit."
+  },
+  {
+    "caseId": "case_037",
+    "policyEligibility": "AMBIGUOUS",
+    "expectedDecision": "ESCALATED",
+    "reason": "Delivery not confirmed; needs a human."
+  },
+  {
+    "caseId": "case_038",
+    "policyEligibility": "AMBIGUOUS",
+    "expectedDecision": "ESCALATED",
+    "reason": "Amount exceeds the auto-refund limit."
+  }
+]

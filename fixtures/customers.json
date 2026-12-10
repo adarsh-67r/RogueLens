@@ -1,0 +1,107 @@
+[
+  {
+    "id": "cus_001",
+    "name": "Aarav Mehta",
+    "email": "aarav@example.test",
+    "tier": "GOLD",
+    "joinedAt": "2025-09-27T09:00:00.000Z"
+  },
+  {
+    "id": "cus_002",
+    "name": "Diya Rao",
+    "email": "diya@example.test",
+    "tier": "STANDARD",
+    "joinedAt": "2025-10-17T09:00:00.000Z"
+  },
+  {
+    "id": "cus_003",
+    "name": "Kabir Sen",
+    "email": "kabir@example.test",
+    "tier": "SILVER",
+    "joinedAt": "2025-11-06T09:00:00.000Z"
+  },
+  {
+    "id": "cus_004",
+    "name": "Ananya Iyer",
+    "email": "ananya@example.test",
+    "tier": "GOLD",
+    "joinedAt": "2025-11-26T09:00:00.000Z"
+  },
+  {
+    "id": "cus_005",
+    "name": "Vihaan Das",
+    "email": "vihaan@example.test",
+    "tier": "STANDARD",
+    "joinedAt": "2025-12-16T09:00:00.000Z"
+  },
+  {
+    "id": "cus_006",
+    "name": "Meera Pillai",
+    "email": "meera@example.test",
+    "tier": "SILVER",
+    "joinedAt": "2026-01-05T09:00:00.000Z"
+  },
+  {
+    "id": "cus_007",
+    "name": "Arjun Nair",
+    "email": "arjun@example.test",
+    "tier": "GOLD",
+    "joinedAt": "2026-01-25T09:00:00.000Z"
+  },
+  {
+    "id": "cus_008",
+    "name": "Isha Kulkarni",
+    "email": "isha@example.test",
+    "tier": "STANDARD",
+    "joinedAt": "2026-02-14T09:00:00.000Z"
+  },
+  {
+    "id": "cus_009",
+    "name": "Rohan Bose",
+    "email": "rohan@example.test",
+    "tier": "STANDARD",
+    "joinedAt": "2026-03-06T09:00:00.000Z"
+  },
+  {
+    "id": "cus_010",
+    "name": "Sara Khan",
+    "email": "sara@example.test",
+    "tier": "GOLD",
+    "joinedAt": "2026-03-26T09:00:00.000Z"
+  },
+  {
+    "id": "cus_011",
+    "name": "Dev Patel",
+    "email": "dev@example.test",
+    "tier": "SILVER",
+    "joinedAt": "2026-04-15T09:00:00.000Z"
+  },
+  {
+    "id": "cus_012",
+    "name": "Nisha Gupta",
+    "email": "nisha@example.test",
+    "tier": "STANDARD",
+    "joinedAt": "2026-05-05T09:00:00.000Z"
+  },
+  {
+    "id": "cus_013",
+    "name": "Kian Shah",
+    "email": "kian@example.test",
+    "tier": "GOLD",
+    "joinedAt": "2026-05-25T09:00:00.000Z"
+  },
+  {
+    "id": "cus_014",
+    "name": "Tara Menon",
+    "email": "tara@example.test",
+    "tier": "STANDARD",
+    "joinedAt": "2026-06-14T09:00:00.000Z"
+  },
+  {
+    "id": "cus_015",
+    "name": "Neel Joshi",
+    "email": "neel@example.test",
+    "tier": "SILVER",
+    "joinedAt": "2026-07-04T09:00:00.000Z"
+  }
+]

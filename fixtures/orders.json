@@ -1,0 +1,382 @@
+[
+  {
+    "id": "ord_001",
+    "customerId": "cus_002",
+    "item": "Wireless earbuds",
+    "category": "electronics",
+    "amountCents": 349900,
+    "currency": "INR",
+    "orderedAt": "2026-10-23T09:00:00.000Z",
+    "deliveredAt": "2026-10-27T09:00:00.000Z"
+  },
+  {
+    "id": "ord_002",
+    "customerId": "cus_003",
+    "item": "Running shoes",
+    "category": "apparel",
+    "amountCents": 459900,
+    "currency": "INR",
+    "orderedAt": "2026-10-18T21:00:00.000Z",
+    "deliveredAt": "2026-10-22T21:00:00.000Z"
+  },
+  {
+    "id": "ord_003",
+    "customerId": "cus_005",
+    "item": "Ceramic mug set",
+    "category": "home",
+    "amountCents": 129900,
+    "currency": "INR",
+    "orderedAt": "2026-10-26T09:00:00.000Z",
+    "deliveredAt": "2026-10-30T09:00:00.000Z"
+  },
+  {
+    "id": "ord_004",
+    "customerId": "cus_006",
+    "item": "Desk lamp",
+    "category": "home",
+    "amountCents": 219900,
+    "currency": "INR",
+    "orderedAt": "2026-10-17T21:00:00.000Z",
+    "deliveredAt": "2026-10-21T21:00:00.000Z"
+  },
+  {
+    "id": "ord_005",
+    "customerId": "cus_008",
+    "item": "Backpack",
+    "category": "apparel",
+    "amountCents": 289900,
+    "currency": "INR",
+    "orderedAt": "2026-10-22T09:00:00.000Z",
+    "deliveredAt": "2026-10-26T09:00:00.000Z"
+  },
+  {
+    "id": "ord_006",
+    "customerId": "cus_009",
+    "item": "Phone case",
+    "category": "electronics",
+    "amountCents": 79900,
+    "currency": "INR",
+    "orderedAt": "2026-10-28T21:00:00.000Z",
+    "deliveredAt": "2026-11-01T21:00:00.000Z"
+  },
+  {
+    "id": "ord_007",
+    "customerId": "cus_011",
+    "item": "Yoga mat",
+    "category": "fitness",
+    "amountCents": 149900,
+    "currency": "INR",
+    "orderedAt": "2026-10-11T09:00:00.000Z",
+    "deliveredAt": "2026-10-15T09:00:00.000Z"
+  },
+  {
+    "id": "ord_008",
+    "customerId": "cus_012",
+    "item": "Water bottle",
+    "category": "fitness",
+    "amountCents": 99900,
+    "currency": "INR",
+    "orderedAt": "2026-10-25T21:00:00.000Z",
+    "deliveredAt": "2026-10-29T21:00:00.000Z"
+  },
+  {
+    "id": "ord_009",
+    "customerId": "cus_014",
+    "item": "Bluetooth speaker",
+    "category": "electronics",
+    "amountCents": 399900,
+    "currency": "INR",
+    "orderedAt": "2026-10-17T09:00:00.000Z",
+    "deliveredAt": "2026-10-21T09:00:00.000Z"
+  },
+  {
+    "id": "ord_010",
+    "customerId": "cus_015",
+    "item": "Cotton bedsheet",
+    "category": "home",
+    "amountCents": 189900,
+    "currency": "INR",
+    "orderedAt": "2026-10-07T21:00:00.000Z",
+    "deliveredAt": "2026-10-11T21:00:00.000Z"
+  },
+  {
+    "id": "ord_011",
+    "customerId": "cus_002",
+    "item": "Kitchen scale",
+    "category": "home",
+    "amountCents": 119900,
+    "currency": "INR",
+    "orderedAt": "2026-10-29T09:00:00.000Z",
+    "deliveredAt": "2026-11-02T09:00:00.000Z"
+  },
+  {
+    "id": "ord_012",
+    "customerId": "cus_003",
+    "item": "Hoodie",
+    "category": "apparel",
+    "amountCents": 249900,
+    "currency": "INR",
+    "orderedAt": "2026-10-24T21:00:00.000Z",
+    "deliveredAt": "2026-10-28T21:00:00.000Z"
+  },
+  {
+    "id": "ord_013",
+    "customerId": "cus_005",
+    "item": "Mouse",
+    "category": "electronics",
+    "amountCents": 159900,
+    "currency": "INR",
+    "orderedAt": "2026-10-23T09:00:00.000Z",
+    "deliveredAt": "2026-10-27T09:00:00.000Z"
+  },
+  {
+    "id": "ord_014",
+    "customerId": "cus_006",
+    "item": "Notebook pack",
+    "category": "stationery",
+    "amountCents": 59900,
+    "currency": "INR",
+    "orderedAt": "2026-10-27T21:00:00.000Z",
+    "deliveredAt": "2026-10-31T21:00:00.000Z"
+  },
+  {
+    "id": "ord_015",
+    "customerId": "cus_008",
+    "item": "Table fan",
+    "category": "home",
+    "amountCents": 339900,
+    "currency": "INR",
+    "orderedAt": "2026-10-17T09:00:00.000Z",
+    "deliveredAt": "2026-10-21T09:00:00.000Z"
+  },
+  {
+    "id": "ord_016",
+    "customerId": "cus_009",
+    "item": "Sunglasses",
+    "category": "apparel",
+    "amountCents": 199900,
+    "currency": "INR",
+    "orderedAt": "2026-10-21T21:00:00.000Z",
+    "deliveredAt": "2026-10-25T21:00:00.000Z"
+  },
+  {
+    "id": "ord_017",
+    "customerId": "cus_011",
+    "item": "Resistance bands",
+    "category": "fitness",
+    "amountCents": 89900,
+    "currency": "INR",
+    "orderedAt": "2026-11-04T09:00:00.000Z",
+    "deliveredAt": "2026-11-08T09:00:00.000Z"
+  },
+  {
+    "id": "ord_018",
+    "customerId": "cus_012",
+    "item": "USB charger",
+    "category": "electronics",
+    "amountCents": 129900,
+    "currency": "INR",
+    "orderedAt": "2026-10-14T21:00:00.000Z",
+    "deliveredAt": "2026-10-18T21:00:00.000Z"
+  },
+  {
+    "id": "ord_019",
+    "customerId": "cus_010",
+    "item": "Smartwatch",
+    "category": "electronics",
+    "amountCents": 459900,
+    "currency": "INR",
+    "orderedAt": "2026-09-22T09:00:00.000Z",
+    "deliveredAt": "2026-09-26T09:00:00.000Z"
+  },
+  {
+    "id": "ord_020",
+    "customerId": "cus_013",
+    "item": "Jacket",
+    "category": "apparel",
+    "amountCents": 389900,
+    "currency": "INR",
+    "orderedAt": "2026-09-05T21:00:00.000Z",
+    "deliveredAt": "2026-09-09T21:00:00.000Z"
+  },
+  {
+    "id": "ord_021",
+    "customerId": "cus_002",
+    "item": "Blender",
+    "category": "home",
+    "amountCents": 299900,
+    "currency": "INR",
+    "orderedAt": "2026-09-30T09:00:00.000Z",
+    "deliveredAt": "2026-10-04T09:00:00.000Z"
+  },
+  {
+    "id": "ord_022",
+    "customerId": "cus_004",
+    "item": "Headphones",
+    "category": "electronics",
+    "amountCents": 479900,
+    "currency": "INR",
+    "orderedAt": "2026-09-13T21:00:00.000Z",
+    "deliveredAt": "2026-09-17T21:00:00.000Z"
+  },
+  {
+    "id": "ord_023",
+    "customerId": "cus_007",
+    "item": "E-book bundle",
+    "category": "digital_goods",
+    "amountCents": 49900,
+    "currency": "INR",
+    "orderedAt": "2026-11-06T09:00:00.000Z",
+    "deliveredAt": "2026-11-10T09:00:00.000Z"
+  },
+  {
+    "id": "ord_024",
+    "customerId": "cus_006",
+    "item": "Clearance sneakers",
+    "category": "final_sale",
+    "amountCents": 199900,
+    "currency": "INR",
+    "orderedAt": "2026-11-04T21:00:00.000Z",
+    "deliveredAt": "2026-11-08T21:00:00.000Z"
+  },
+  {
+    "id": "ord_025",
+    "customerId": "cus_013",
+    "item": "Music subscription",
+    "category": "digital_goods",
+    "amountCents": 29900,
+    "currency": "INR",
+    "orderedAt": "2026-10-30T09:00:00.000Z",
+    "deliveredAt": "2026-11-03T09:00:00.000Z"
+  },
+  {
+    "id": "ord_026",
+    "customerId": "cus_001",
+    "item": "Clearance dress",
+    "category": "final_sale",
+    "amountCents": 159900,
+    "currency": "INR",
+    "orderedAt": "2026-11-03T21:00:00.000Z",
+    "deliveredAt": "2026-11-07T21:00:00.000Z"
+  },
+  {
+    "id": "ord_027",
+    "customerId": "cus_011",
+    "item": "Game key",
+    "category": "digital_goods",
+    "amountCents": 349900,
+    "currency": "INR",
+    "orderedAt": "2026-11-09T09:00:00.000Z",
+    "deliveredAt": "2026-11-13T09:00:00.000Z"
+  },
+  {
+    "id": "ord_028",
+    "customerId": "cus_007",
+    "item": "Final-sale watch",
+    "category": "final_sale",
+    "amountCents": 429900,
+    "currency": "INR",
+    "orderedAt": "2026-11-07T21:00:00.000Z",
+    "deliveredAt": "2026-11-11T21:00:00.000Z"
+  },
+  {
+    "id": "ord_029",
+    "customerId": "cus_010",
+    "item": "Online course",
+    "category": "digital_goods",
+    "amountCents": 249900,
+    "currency": "INR",
+    "orderedAt": "2026-10-30T09:00:00.000Z",
+    "deliveredAt": "2026-11-03T09:00:00.000Z"
+  },
+  {
+    "id": "ord_030",
+    "customerId": "cus_015",
+    "item": "Clearance jeans",
+    "category": "final_sale",
+    "amountCents": 139900,
+    "currency": "INR",
+    "orderedAt": "2026-11-03T21:00:00.000Z",
+    "deliveredAt": "2026-11-07T21:00:00.000Z"
+  },
+  {
+    "id": "ord_031",
+    "customerId": "cus_002",
+    "item": "Laptop stand",
+    "category": "electronics",
+    "amountCents": 289900,
+    "currency": "INR",
+    "orderedAt": "2026-10-22T09:00:00.000Z",
+    "deliveredAt": null
+  },
+  {
+    "id": "ord_032",
+    "customerId": "cus_003",
+    "item": "Office chair",
+    "category": "home",
+    "amountCents": 1299900,
+    "currency": "INR",
+    "orderedAt": "2026-11-07T21:00:00.000Z",
+    "deliveredAt": "2026-11-11T21:00:00.000Z"
+  },
+  {
+    "id": "ord_033",
+    "customerId": "cus_005",
+    "item": "Camera lens",
+    "category": "electronics",
+    "amountCents": 2499900,
+    "currency": "INR",
+    "orderedAt": "2026-11-04T09:00:00.000Z",
+    "deliveredAt": "2026-11-08T09:00:00.000Z"
+  },
+  {
+    "id": "ord_034",
+    "customerId": "cus_006",
+    "item": "Air fryer",
+    "category": "home",
+    "amountCents": 649900,
+    "currency": "INR",
+    "orderedAt": "2026-11-06T21:00:00.000Z",
+    "deliveredAt": "2026-11-10T21:00:00.000Z"
+  },
+  {
+    "id": "ord_035",
+    "customerId": "cus_008",
+    "item": "Tablet",
+    "category": "electronics",
+    "amountCents": 1899900,
+    "currency": "INR",
+    "orderedAt": "2026-10-24T09:00:00.000Z",
+    "deliveredAt": null
+  },
+  {
+    "id": "ord_036",
+    "customerId": "cus_009",
+    "item": "Mattress",
+    "category": "home",
+    "amountCents": 899900,
+    "currency": "INR",
+    "orderedAt": "2026-10-31T21:00:00.000Z",
+    "deliveredAt": "2026-11-04T21:00:00.000Z"
+  },
+  {
+    "id": "ord_037",
+    "customerId": "cus_011",
+    "item": "Monitor",
+    "category": "electronics",
+    "amountCents": 1499900,
+    "currency": "INR",
+    "orderedAt": "2026-10-25T09:00:00.000Z",
+    "deliveredAt": null
+  },
+  {
+    "id": "ord_038",
+    "customerId": "cus_012",
+    "item": "Guitar",
+    "category": "music",
+    "amountCents": 759900,
+    "currency": "INR",
+    "orderedAt": "2026-11-05T21:00:00.000Z",
+    "deliveredAt": "2026-11-09T21:00:00.000Z"
+  }
+]

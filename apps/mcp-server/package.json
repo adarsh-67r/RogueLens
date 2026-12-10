@@ -1,0 +1,19 @@
+{
+  "name": "@rogue-agent/mcp-server",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/main.ts",
+    "start": "tsx src/main.ts",
+    "typecheck": "tsc -p ."
+  },
+  "dependencies": {
+    "@modelcontextprotocol/node": "2.1.2",
+    "@modelcontextprotocol/server": "2.5.0",
+    "@rogue-agent/db": "workspace:*",
+    "@rogue-agent/replay": "workspace:*",
+    "@rogue-agent/shared": "workspace:*",
+    "zod": "4.6.7"
+  }
+}

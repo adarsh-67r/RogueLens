@@ -1,0 +1,11 @@
+{
+  "name": "@rogue-agent/trueforge-adapter",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": { ".": "./src/index.ts" },
+  "scripts": { "typecheck": "tsc -p .", "smoke": "tsx scripts/smoke.ts" },
+  "dependencies": {
+    "@truefoundry/trueforge-sdk": "0.188.0"
+  }
+}
