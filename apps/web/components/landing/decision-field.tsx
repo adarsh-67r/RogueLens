@@ -1,23 +1,65 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { makeDecisions, type Decision } from "./decisions";
+
+type Decision = {
+  id: string;
+  amount: string;
+  order: string;
+  bad: boolean;
+  reason: string;
+};
+
+function makeDecisions(count: number): Decision[] {
+  return Array.from({ length: count }, (_, index) => {
+    const bad = index % 9 === 3 || index % 11 === 7;
+
+    return {
+      id: `DEC-${String(index + 1).padStart(4, "0")}`,
+      amount: `$${((index * 1373) % 25000 + 125).toLocaleString("en-US")}.00`,
+      order: `ORD-${String((index * 7) % 10000).padStart(4, "0")}`,
+      bad,
+      reason: bad ? "Risk policy mismatch" : "Within policy limits",
+    };
+  });
+}
 
 const decisions = makeDecisions(72);
 const LENS = 120; // radius in px
 
+const COLS = "grid-cols-[5rem_5.5rem_5.25rem_4.75rem_1fr] max-sm:grid-cols-[5rem_5.5rem_5.25rem_1fr]";
+
+function Header() {
+  return (
+    <div className="grid border-b border-border bg-white/[0.02] text-xs text-tint/[0.45] lg:grid-cols-2">
+      {[0, 1].map((i) => (
+        <div key={i} className={`grid ${COLS} gap-x-2 px-5 py-2 ${i === 1 ? "max-lg:hidden lg:border-l lg:border-border" : ""}`}>
+          <span>Decision</span>
+          <span className="pr-3 text-right">Amount</span>
+          <span>Order</span>
+          <span className="max-sm:hidden">Verdict</span>
+          <span>Reason</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 function Rows({ lensed }: { lensed: boolean }) {
   return (
-    <ul className="mx-auto grid max-w-[76rem] grid-cols-[repeat(auto-fill,35rem)] justify-center gap-x-12 px-6 py-6 max-sm:grid-cols-[35rem] max-sm:justify-start">
+    <ul className="grid lg:grid-cols-2">
       {decisions.map((d: Decision) => {
         const verdict = lensed && d.bad ? "text-danger" : lensed ? "text-success" : "";
         return (
-          <li key={d.id} className="grid grid-cols-[5.5rem_6.5rem_5.5rem_5rem_1fr] whitespace-nowrap leading-7">
+          <li
+            key={d.id}
+            className={`grid ${COLS} gap-x-2 whitespace-nowrap border-b border-white/[0.05] px-5 leading-7 lg:odd:border-r lg:odd:border-border`}
+          >
             <span className={lensed ? "text-muted" : ""}>{d.id}</span>
-            <span className={`text-right tabular-nums pr-4 ${lensed ? "text-foreground" : ""}`}>{d.amount}</span>
+            <span className={`pr-3 text-right tabular-nums ${lensed ? "text-foreground" : ""}`}>{d.amount}</span>
             <span className={lensed ? "text-muted" : ""}>{d.order}</span>
-            <span className={verdict}>{lensed && d.bad ? "wrong" : "approved"}</span>
-            <span className={lensed ? (d.bad ? "text-danger" : "text-subtle") : "invisible"}>{d.reason}</span>
+            <span className={`max-sm:hidden ${verdict}`}>{lensed && d.bad ? "wrong" : "approved"}</span>
+            <span className={`truncate ${lensed ? (d.bad ? "text-danger" : "text-subtle") : "invisible"}`}>{d.reason}</span>
           </li>
         );
       })}
@@ -78,11 +120,9 @@ export function DecisionField() {
   }, []);
 
   return (
-    <div
-      ref={ref}
-      aria-hidden="true"
-      className="relative h-[30rem] cursor-none overflow-hidden font-mono text-[12.5px] select-none [--x:60%] [--y:45%]"
-    >
+    <div aria-hidden="true" className="font-mono text-[12.5px] select-none">
+    <Header />
+    <div ref={ref} className="relative h-[26rem] cursor-none overflow-hidden [--x:60%] [--y:45%]">
       <div className="absolute inset-0 text-subtle">
         <Rows lensed={false} />
       </div>
@@ -100,6 +140,7 @@ export function DecisionField() {
         className="pointer-events-none absolute rounded-full border border-white/25"
         style={{ width: LENS * 2, height: LENS * 2, left: "var(--x)", top: "var(--y)", translate: "-50% -50%" }}
       />
+    </div>
     </div>
   );
 }

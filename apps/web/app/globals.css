@@ -1,31 +1,34 @@
 /* Hallmark · checked: 2026-12-09 · genre: modern-minimal (inferred)
  * floor: 0 FAIL · fixed: 11 (6a, 10, 26b, 29, 34, 40, 44d, 48, 62, 64, 66) · structural: 4 printed (9, 44c, 58, 77)
- * built: the project · redesign: polish · v2.0.0 */
+ * built: the project · redesign: polish · v2.0.0 · theme: black + graphite */
 /* Hallmark · answered F25 · on phones the five-step list collapses to the step in view; each step still shows its title and body as you scroll */
 /* Hallmark · waive 64 · mono is the outlier face, used only for refund-agent decisions, log lines and approval scope keys · the incident console shows log output, not labels */
-/* Hallmark · dismissed 74 · #3b82f6 is the accent named in docs/architecture.md §2.4, the project's own token, kept for the console */
+/* Hallmark · graphite theme · the accent is #9ca3af in this theme (the console accent #3b82f6 applies to the default theme only) */
 @import "tailwindcss";
 
-/* Tokens from docs/architecture.md §2.4. Used by the landing page; the console overrides them below. */
+/* Black + graphite theme. Tokens from docs/architecture.md §2.4, recoloured for this theme. */
 @theme {
-  --color-background: #09090b;
-  --color-surface: #111114;
-  --color-surface-elevated: #18181b;
-  --color-border: #27272a;
-  --color-foreground: #fafafa;
-  --color-muted: #a1a1aa;
-  /* lifted from #71717a so small text clears 4.5:1 on background and surface */
-  --color-subtle: #808089;
-  /* the giant footer wordmark: large text, held at 3:1 */
-  --color-ghost: #63636c;
-  --color-selection: rgb(59 130 246 / 0.35);
-  --color-accent: #3b82f6;
+  --color-background: #0a0a0b;
+  --color-surface: #141518;
+  --color-surface-elevated: #1c1d21;
+  --color-border: #2a2d33;
+  --color-foreground: #f3f4f6;
+  --color-ink: #ececef;
+  --color-tint: #b5b9c1;
+  --color-heading: #b8bdc6;
+  --color-muted: #a3a7ae;
+  /* lifted from the default so small text clears 4.5:1 on background and surface */
+  --color-subtle: #7d828b;
+  /* the large footer wordmark: large text, held at 3:1 */
+  --color-ghost: #4b4f57;
+  --color-selection: rgb(156 163 175 / 0.3);
+  --color-accent: #9ca3af;
   --color-success: #10b981;
   --color-warning: #f59e0b;
   --color-danger: #ef4444;
-  --color-chart-1: #3b82f6;
-  --color-chart-2: #f59e0b;
-  --color-chart-3: #ef4444;
+  --color-chart-1: #9ca3af;
+  --color-chart-2: #d4d4d8;
+  --color-chart-3: #71717a;
   --color-chart-4: #10b981;
   --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
   /* console type scale, ratio ~1.15: labels, table data, body, panel titles, page heads */
@@ -47,7 +50,10 @@
   --font-outlier: var(--font-jetbrains-mono), ui-monospace, monospace;
 }
 
+/* The page colour lives on <html>, not <body>. A body background would paint over the
+   dot field (components/DotField.tsx), which sits behind all content. */
 html {
+  background: var(--color-background);
   color-scheme: dark;
   scroll-behavior: smooth;
   overflow-x: clip;
@@ -56,10 +62,17 @@ html {
 
 body {
   overflow-x: clip;
-  background: var(--color-background);
   color: var(--color-foreground);
   font-family: var(--font-sans);
   font-feature-settings: "ss01", "cv11";
+}
+
+/* Headings: white at the top, fading to graphite grey, for depth. */
+h1, h2, h3 {
+  color: transparent;
+  background-image: linear-gradient(180deg, #ffffff 0%, var(--color-heading) 55%, #8a909a 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
 }
 
 ::selection {
