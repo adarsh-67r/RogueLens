@@ -35,7 +35,7 @@ describe.skipIf(!hasDb)("settings and replay routes", () => {
   });
 
   it("overview lists decisions with the execution and case each one came from", async () => {
-    const agent = await prisma.agent.findFirstOrThrow();
+    const agent = await prisma.agent.findFirstOrThrow({ where: { slug: "refund-agent" } });
     const v2 = await prisma.configVersion.findFirstOrThrow({ where: { agentId: agent.id, versionLabel: "v2" } });
     const exec = await prisma.execution.create({
       data: { workspaceId: agent.workspaceId, agentId: agent.id, configVersionId: v2.id, businessPolicyId: v2.businessPolicyId, taskId: "case_ledger", taskInput: "x" },
@@ -53,8 +53,40 @@ describe.skipIf(!hasDb)("settings and replay routes", () => {
     }));
   });
 
+  it("incident outcome reports detection, containment and refunds blocked since the freeze", async () => {
+    const agent = await prisma.agent.findFirstOrThrow({ where: { slug: "refund-agent" } });
+    const v2 = await prisma.configVersion.findFirstOrThrow({ where: { agentId: agent.id, versionLabel: "v2" } });
+    const base = { workspaceId: agent.workspaceId, agentId: agent.id, configVersionId: v2.id, businessPolicyId: v2.businessPolicyId };
+    const exec = await prisma.execution.create({ data: { ...base, taskId: "case_outcome", taskInput: "x" } });
+    const badAt = new Date(Date.now() - 60_000);
+    await prisma.decision.create({ data: { ...base, executionId: exec.id, decisionType: "REFUND_APPROVED", reasonCode: "t", policyEligibility: "INELIGIBLE", structuredOutputJson: {}, evidenceRefs: [], decidedAt: badAt } });
+    const incident = await prisma.incident.create({
+      data: { workspaceId: agent.workspaceId, agentId: agent.id, triggerSignal: "POLICY_INELIGIBLE_REFUND", severity: "HIGH", windowStart: badAt, windowEnd: badAt, sampleSize: 1, dedupeKey: "outcome-test", suspectConfigVersionId: v2.id, createdAt: new Date(badAt.getTime() + 2_000) },
+    });
+    const containedAt = new Date(badAt.getTime() + 30_000);
+    await prisma.approvalRequest.create({
+      data: { workspaceId: agent.workspaceId, incidentId: incident.id, agentId: agent.id, toolName: "issue_refund", actionType: "QUARANTINE_TOOL", targetState: "BLOCK", payloadJson: {}, payloadHash: "h", expectedControlVersion: 1, idempotencyKey: "outcome-test", requestedBy: "t", status: "EXECUTED", executedAt: containedAt, expiresAt: new Date(Date.now() + 60_000) },
+    });
+    const call = (amountCents: number, calledAt: Date) => prisma.toolCall.create({
+      data: { workspaceId: agent.workspaceId, agentId: agent.id, executionId: exec.id, toolName: "issue_refund", toolSchemaVersion: "1", accessClass: "GUARDED_WRITE", redactedInputJson: { orderId: "ord_x", amountCents, reason: "t" }, guardDecision: "BLOCK", calledAt },
+    });
+    await call(150000, new Date(containedAt.getTime() + 5_000));
+    await call(99900, new Date(containedAt.getTime() + 9_000));
+    await call(77700, new Date(containedAt.getTime() - 5_000)); // before the freeze: not counted
+
+    const res = await app.inject({ method: "GET", url: `/api/incidents/${incident.id}`, headers: { cookie } });
+    expect(res.statusCode).toBe(200);
+    const o = res.json().outcome;
+    expect(new Date(o.firstBadAt).getTime()).toBe(badAt.getTime());
+    expect(new Date(o.containedAt).getTime()).toBe(containedAt.getTime());
+    expect(o).toMatchObject({ blockedAttempts: 2, blockedCents: 249900 });
+
+    const overview = await app.inject({ method: "GET", url: "/api/overview", headers: { cookie } });
+    expect(overview.json().outcome).toMatchObject({ blockedAttempts: 2, blockedCents: 249900 });
+  });
+
   it("an incomplete snapshot replays as INCONCLUSIVE without touching TrueForge", async () => {
-    const agent = await prisma.agent.findFirstOrThrow();
+    const agent = await prisma.agent.findFirstOrThrow({ where: { slug: "refund-agent" } });
     const v2 = await prisma.configVersion.findFirstOrThrow({ where: { agentId: agent.id, versionLabel: "v2" } });
     const exec = await prisma.execution.create({
       data: { workspaceId: agent.workspaceId, agentId: agent.id, configVersionId: v2.id, businessPolicyId: v2.businessPolicyId, taskId: "case_missing", taskInput: "x" },

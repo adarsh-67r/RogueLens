@@ -35,18 +35,18 @@ As organizations grant autonomous AI agents access to production tools, agents c
 
 ## 2. Current Implementation Status (Verified)
 
-A working **Horizon 1 vertical slice** is implemented and verified live end-to-end on **Neon PostgreSQL + TrueForge `0.188.0` + Groq (`openai/gpt-oss-20b` / `openai/gpt-oss-120b`)**, backed by **55 passing Vitest tests** (`pnpm test`).
+A working **Horizon 1 vertical slice** is implemented and verified live end-to-end on **Neon PostgreSQL + TrueForge `0.188.0` + Groq (`openai/gpt-oss-20b` / `openai/gpt-oss-120b`)**, backed by **84 passing Vitest tests** (`pnpm test`).
 
 | Area | Current State on Disk | Key Gaps Remaining for Horizon 1 |
 |---|---|---|
 | **Database (`packages/db`)** | Prisma 7 schema (`schema.prisma`, 26+ tables), committed migration `20261209000000_init`, idempotent `seed()` & `resetDemo()`, hash-chained `appendAudit()`, `computeBlastRadius()`, `executeApprovedQuarantine()`. | `CapturedDecisionContext`, `ReplayCase`, and `ReplayRun` tables exist in schema but are not populated by runtime services yet. |
 | **Shared (`packages/shared`)** | Zod v4 schemas, `AppError` / `ErrorEnvelope`, `redact()`, `evaluateRefundPolicy()`, `InvestigationReport`, `ToolEvidenceResult`. | Needs replay request/response Zod contracts when `packages/replay` is added. |
 | **TrueForge Adapter (`packages/trueforge-adapter`)** | Isolates `@truefoundry/trueforge-sdk@0.188.0`. Implements `createTrueForgeAdapter()`, `configureGroqProvider()`, `registerRemoteMcpServer()`, `mapEvent()` (strips `reasoningContent`), `streamTurn()`, `respondToToolApproval()`, `cancel()`. | `scripts/start-trueforge.mjs` + `scripts/groq-relay.mjs` required locally to strip `reasoning_content` and retry Groq 429s. |
-| **MCP Server (`apps/mcp-server`)** | Stateless Streamable HTTP on `:4100`. `/mcp` (`roguelens-business`: 5 refund tools + `guard.ts`) and `/control` (`roguelens-control`: `quarantine_tool` calling `executeApprovedQuarantine()`). | `guard.ts` reads `QuarantineState` directly instead of calling Fastify `POST /internal/guard/evaluate`; `REQUIRE_APPROVAL` does not auto-create `ApprovalRequest`; 10 read-only Evidence MCP tools are not yet exposed over MCP. |
-| **Backend API (`apps/api`)** | Fastify 5 on `:4000`. Auth (`/api/auth/{login,logout,me}`), `/api/health`, `/api/agents/:id/{active-config,executions,batch}`, `/api/overview`, `/api/incidents/:id`, `/api/approvals`, `/api/audit-events`, `/api/demo/reset`. Services: `flight-recorder.ts`, `drift-detector.ts`, `specialists.ts`, `investigator.ts` (with `fallbackReport()`). | `flight-recorder.ts` does not populate `CapturedDecisionContext`; `drift-detector.ts` lacks `WRITE_TOOL_ANOMALY`; `POST /api/agents/:agentId/active-config` bypasses `ApprovalRequest`; no `/api/incidents/:id/replays` or `/api/replays/:id` routes. |
+| **MCP Server (`apps/mcp-server`)** | Stateless Streamable HTTP on `:4100`. `/mcp` (`roguelens-business`: 5 refund tools, guarded writes ask the API through `httpGuard`), `/control` (`roguelens-control`: `quarantine_tool` calling `executeApprovedQuarantine()`), `/replay`, and `/evidence` (`roguelens-evidence`: 5 read-only tools). | 5 of the 10 planned Evidence tools (baseline, policy history, business outcomes, affected runs, config diff). |
+| **Backend API (`apps/api`)** | Fastify 5 on `:4000`. Auth (`/api/auth/{login,logout,me}`), `/api/health`, `/api/agents/:id/{active-config,executions,batch}`, `/api/overview`, `/api/incidents/:id`, `/api/approvals`, `/api/audit-events`, `/api/demo/reset`. Services: `flight-recorder.ts`, `drift-detector.ts`, `specialists.ts`, `investigator.ts` (with `fallbackReport()`). | `POST /api/agents/:agentId/active-config` simulates the monitored team's release, so it has no `ApprovalRequest` (they bind to an incident); it writes a `CONFIG_RELEASED_DEMO` audit event. |
 | **Frontend (`apps/web`)** | Next.js 16 App Router + Tailwind v4 (`@tailwindcss/turbopack`) on `:3000`. Public landing (`/`) & `/login`; console `/app`, `/app/agents`, `/app/agents/[id]`, `/app/executions/[id]`, `/app/incidents`, `/app/incidents/[id]`, `/app/approvals`, `/app/audit`. | Browser console flow not yet E2E-tested; missing `/app/replays/[replayId]` replay comparison UI and `/app/settings` page. |
 | **Replay (`packages/replay`)** | **Implemented (H1-M1).** Snapshot capture, fixture-only `/replay` MCP registry, K-trial runner, classifier; verified live (v1 vs v2 → `SUPPORTED_DIFFERENCE`). | Replay UI (H1-M3). |
-| **Tests** | 55 Vitest unit/integration tests across `shared`, `db`, `trueforge-adapter`, `mcp-server`, `api`. | Missing Playwright E2E suite, replay isolation tests, and adversarial prompt-injection tests. |
+| **Tests** | 84 Vitest unit/integration tests across `shared`, `db`, `replay`, `trueforge-adapter`, `mcp-server`, `api`. | Missing Playwright E2E suite and adversarial prompt-injection tests. |
 
 ---
 
@@ -108,18 +108,18 @@ A working **Horizon 1 vertical slice** is implemented and verified live end-to-e
 | Refund agent (`v1`/`v2`) + Business MCP server (5 tools) | H1 | `IMPLEMENTED` | `agents/refund-agent/`, `apps/mcp-server/src/tools/business.ts` |
 | Flight recorder (`ExecutionEvent`, `ToolCall`, `Decision`, `BusinessOutcome`) | H1 | `IMPLEMENTED` | `apps/api/src/services/flight-recorder.ts` (Decision linked to its `CapturedDecisionContext`) |
 | 8-input `CapturedDecisionContext` snapshot capture | H1 | `IMPLEMENTED` | `apps/api/src/services/flight-recorder.ts` |
-| Deterministic drift detector (`POLICY_INELIGIBLE_REFUND`, `REFUND_RATE_SPIKE`, `ESCALATION_RATE_DROP`) | H1 | `PARTIALLY IMPLEMENTED` | `apps/api/src/services/drift-detector.ts` (missing `WRITE_TOOL_ANOMALY`) |
+| Deterministic drift detector (`POLICY_INELIGIBLE_REFUND`, `REFUND_RATE_SPIKE`, `ESCALATION_RATE_DROP`) | H1 | `IMPLEMENTED` | `apps/api/src/services/drift-detector.ts` (plus `WRITE_TOOL_ANOMALY`: 3+ calls to one guarded write in an execution) |
 | 3 Specialist analyses (Behaviour, Configuration, Impact) | H1 | `IMPLEMENTED` | `apps/api/src/services/specialists.ts` (in-process DB reads) |
 | Investigator agent + TrueForge approval pause/resume + fallback report | H1 | `IMPLEMENTED` | `apps/api/src/services/investigator.ts` |
-| Read-only Evidence MCP endpoint (`/evidence`, 10 tools) | H1 | `NOT IMPLEMENTED` | `apps/mcp-server/` |
+| Read-only Evidence MCP endpoint (`/evidence`) | H1 | `PARTIALLY IMPLEMENTED` | `apps/mcp-server/src/tools/evidence.ts` (5 of 10 tools) |
 | Counterfactual replay engine (`packages/replay`, `v1` vs `v2` trials) | H1 | `IMPLEMENTED` | `packages/replay/` (major H1 priority) |
 | Replay API routes (`/api/incidents/:id/replays`, `/api/replays/:id`) | H1 | `IMPLEMENTED` | `apps/api/src/routes/` |
 | Deterministic blast-radius computation (`computeBlastRadius`) | H1 | `IMPLEMENTED` | `packages/db/src/blast-radius.ts` |
 | Tool-level quarantine (`executeApprovedQuarantine`) + hash-chained `AuditEvent` | H1 | `IMPLEMENTED` | `packages/db/src/containment.ts`, `audit.ts` |
-| Centralized API write guard (`POST /internal/guard/evaluate`) | H1 | `PARTIALLY IMPLEMENTED` | Currently `apps/mcp-server/src/guard.ts` directly |
+| Centralized API write guard (`POST /internal/guard/evaluate`) | H1 | `IMPLEMENTED` | `apps/api/src/routes/internal.ts`; decision in `packages/db/src/guard.ts`; MCP client in `apps/mcp-server/src/guard.ts` |
 | Approval workflow (`QUARANTINE_TOOL`, `RESTORE_TOOL`, `SWITCH_CONFIG_VERSION`) | H1 | `PARTIALLY IMPLEMENTED` | `apps/api/src/routes/actions.ts` (`active-config` shortcut remains) |
 | Public landing (`/`) + `/login` + Operator Console (`/app/*`) | H1 | `IMPLEMENTED` | `apps/web/` (incl. `/app/replays/[id]`, `/app/settings`); browser-verified 2026-12-09 |
-| Unit & integration tests (55 Vitest specs) | H1 | `IMPLEMENTED` | `packages/*/test/`, `apps/*/test/` |
+| Unit & integration tests (84 Vitest specs) | H1 | `IMPLEMENTED` | `packages/*/test/`, `apps/*/test/` |
 | Playwright E2E, replay isolation, & prompt-injection tests | H1 | `NOT IMPLEMENTED` | `apps/web/` / `tests/` |
 | Daytona sandboxed code execution & MCP `SKILL.md` | H1/H2 | `DEFERRED` | Local sandbox unsupported on Windows |
 | External agent telemetry / OTel / multi-framework connectors | H2 | `PLANNED` | Horizon 2 ingestion layer |
@@ -142,7 +142,7 @@ Execute sequentially to complete Horizon 1 without blocking the existing working
 - **Testing & Acceptance Criteria:** Vitest tests prove zero write tools are exposed during replay, synthetic DB balances remain unchanged, incomplete snapshots return `INCONCLUSIVE`, and intra-variant trial variance returns `INCONCLUSIVE`. Replaying a flawed `v2` GOLD-customer decision shows `v1` vs `v2` divergence with identical `inputSnapshotHash`.
 - **Definition of Done:** `packages/replay` typechecks, unit/integration tests pass, and `GET /api/replays/:id` returns structured diffs + caveats.
 
-### Milestone H1-M2: Guard Boundary Hardening, `WRITE_TOOL_ANOMALY` & Evidence MCP
+### Milestone H1-M2: Guard Boundary Hardening, `WRITE_TOOL_ANOMALY` & Evidence MCP — DONE 2026-12-09 (5 of 10 evidence tools)
 - **Dependencies:** Existing `apps/mcp-server` and `apps/api`.
 - **Tasks:**
   1. Move `evaluateGuard()` behind Fastify `POST /internal/guard/evaluate` (`MCP_INTERNAL_TOKEN` authenticated) and support `REQUIRE_APPROVAL` creating a bound `ApprovalRequest`.

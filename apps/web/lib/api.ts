@@ -66,3 +66,22 @@ export const fmtDate = (iso: string | null | undefined) =>
 // Every synthetic order is in INR (fixtures/orders.json), so amounts read in rupees.
 export const money = (cents: number) => new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR" }).format(cents / 100);
 export const short = (id: string | null | undefined, n = 8) => (id ? id.slice(0, n) : "—");
+/** "4 s", "1 min 4 s", "2 h 5 min": durations for people, not stopwatches. */
+export function fmtDuration(ms: number) {
+  const s = Math.max(0, Math.round(ms / 1000));
+  if (s < 60) return `${s} s`;
+  const m = Math.floor(s / 60);
+  if (m < 60) return s % 60 ? `${m} min ${s % 60} s` : `${m} min`;
+  return m % 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${Math.floor(m / 60)} h`;
+}
+/** Whole rupees for headline figures (₹5,098); money() keeps the paise for tables. */
+export const moneyWhole = (cents: number) => new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 }).format(cents / 100);
+/** "3 days ago", "5 h ago": coarse, for lists. */
+export function fmtAgo(iso: string | null | undefined) {
+  if (!iso) return "—";
+  const ms = Date.now() - new Date(iso).getTime();
+  const h = Math.round(ms / 3_600_000);
+  if (h < 1) return "just now";
+  if (h < 36) return `${h} h ago`;
+  return `${Math.round(h / 24)} days ago`;
+}

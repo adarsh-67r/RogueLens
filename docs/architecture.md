@@ -71,19 +71,19 @@ RogueLens/
 ```mermaid
 flowchart TB
     Op["Authenticated Operator"] -->|"http://localhost:3000"| Web["Next.js 16 App\n[IMPLEMENTED: Landing + Console]\n[PLANNED H1: Replay & Settings UI]"]
-    Web -->|"Same-origin /api/* rewrite"| API["Fastify 5 Backend (:4000)\n[IMPLEMENTED: Auth, Runner, Recorder, Drift, Investigator, Approvals]\n[PLANNED H1: /replays, /internal/guard/evaluate]"]
+    Web -->|"Same-origin /api/* rewrite"| API["Fastify 5 Backend (:4000)\n[IMPLEMENTED: Auth, Runner, Recorder, Drift, Investigator, Approvals]\n[IMPLEMENTED: /replays, /internal/guard/evaluate]"]
 
     API -->|"Prisma 7 + pg pool"| DB[("Neon PostgreSQL\n[IMPLEMENTED: 26+ tables]\n[PLANNED H1: ReplayCase/Context writes]")]
     API -->|"packages/trueforge-adapter"| TF["TrueForge 0.188.0 (:8790)\n[IMPLEMENTED]"]
     TF -->|"OpenAI-compat + 429 retry"| Relay["Groq Relay (:4300)\n[IMPLEMENTED]"]
     Relay -->|"HTTPS"| Groq["Groq API\ngpt-oss-20b / gpt-oss-120b"]
 
-    TF -->|"Refund Agent Session"| MCP["MCP Server (:4100)\n[IMPLEMENTED: /mcp, /control]\n[PLANNED H1: /evidence]"]
+    TF -->|"Refund Agent Session"| MCP["MCP Server (:4100)\n[IMPLEMENTED: /mcp, /control, /replay, /evidence]"]
     TF -->|"Investigator Session"| MCP
     API -.->|"PLANNED H1: Isolated Trials"| Replay["packages/replay\n[PLANNED H1]"]
     Replay -.->|"Fixture-Only Reads"| DB
 
-    MCP -->|"Guard Check (Current: direct DB)\n(PLANNED H1: POST /internal/guard/evaluate)"| DB
+    MCP -->|"Guard check via API (POST /internal/guard/evaluate)"| DB
 ```
 
 ---
@@ -121,7 +121,7 @@ sequenceDiagram
     TF->>MCP: Read tools (get_order, get_customer_history, check_refund_policy)
     MCP-->>TF: ToolEvidenceResult + evidenceRefs
     TF->>MCP: Write tool (issue_refund / escalate_case)
-    MCP->>DB: evaluateGuard() [PLANNED H1: POST /internal/guard/evaluate]
+    MCP->>DB: evaluateGuard() via POST /internal/guard/evaluate [IMPLEMENTED]
     alt QuarantineState == ALLOW
         MCP->>DB: Atomic SyntheticRefund / SyntheticTicket (idempotent)
         MCP-->>TF: status=OK
@@ -235,7 +235,7 @@ Verified against `@truefoundry/trueforge@0.188.0` and `@truefoundry/trueforge-sd
 |---|---|---|---|
 | `/mcp` | `roguelens-business` | `get_order`, `get_customer_history`, `check_refund_policy`, `issue_refund`, `escalate_case` | `IMPLEMENTED`. `MCP_INTERNAL_TOKEN` + `x-rogue-*-id` headers. `issue_refund` & `escalate_case` run `evaluateGuard()`. |
 | `/control` | `roguelens-control` | `quarantine_tool` | `IMPLEMENTED`. Requires `x-rogue-incident-id` + `APPROVED` `ApprovalRequest` in DB. |
-| `/evidence` | `roguelens-evidence` | `get_agent_history`, `get_execution_trace`, `get_tool_call_history`, `get_prompt_versions`, `compare_config_versions`, `get_policy_history`, `get_business_outcomes`, `get_agent_baseline`, `get_affected_runs`, `get_related_incidents` | `PLANNED H1`. Strictly read-only, paginated (`limit <= 25`), zero write tools. |
+| `/evidence` | `roguelens-evidence` | `get_agent_history`, `get_execution_trace`, `get_tool_call_history`, `get_prompt_versions`, `compare_config_versions`, `get_policy_history`, `get_business_outcomes`, `get_agent_baseline`, `get_affected_runs`, `get_related_incidents` | `IMPLEMENTED` for 5 tools (`get_agent_history`, `get_execution_trace`, `get_tool_call_history`, `get_prompt_versions`, `get_related_incidents`); the rest are planned. Strictly read-only, paginated (`limit <= 25`), zero write tools. |
 
 ### 7.2 Fastify API Surfaces (`apps/api`, `:4000`)
 

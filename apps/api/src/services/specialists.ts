@@ -88,12 +88,12 @@ export async function configurationSpecialist(prisma: PrismaClient, incident: In
 /** Impact analyst: deterministic blast radius (§7.3). */
 export async function impactSpecialist(prisma: PrismaClient, incident: Incident): Promise<SpecialistResult> {
   const b = await computeBlastRadius(prisma, incident.id);
-  const ex = b.exclusionsJson as { refundedIncorrectCents?: number; otherConfigVersionRuns?: number };
+  const ex = b.exclusionsJson as { refundedIncorrectCents?: number; refundedIncorrectCount?: number; otherConfigVersionRuns?: number };
   return {
     status: b.unknownOutcomeCount ? "PARTIAL" : "SUCCEEDED",
     findings: [
       `${b.totalExposedCount} execution(s) ran under the suspect version; ${b.confirmedIncorrectCount} confirmed incorrect, ${b.unknownOutcomeCount} without an outcome.`,
-      `Money refunded incorrectly: ${((ex.refundedIncorrectCents ?? 0) / 100).toFixed(2)} across ${b.affectedOrderIds.length} order(s).`,
+      `Money refunded incorrectly: INR ${((ex.refundedIncorrectCents ?? 0) / 100).toFixed(2)} (Indian rupees) in ${ex.refundedIncorrectCount ?? 0} refund(s). Any other incorrect decision moved no money.`,
       `${ex.otherConfigVersionRuns ?? 0} run(s) under other versions excluded.`,
     ],
     evidenceRefs: [`blast_radius:${b.id}`, ...b.affectedOrderIds.slice(0, 8).map((o) => `order:${o}`)],

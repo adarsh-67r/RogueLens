@@ -20,7 +20,7 @@ export async function computeBlastRadius(prisma: PrismaClient, incidentId: strin
     prisma.execution.count({ where: { agentId: incident.agentId, configVersionId: suspect.id, startedAt: { lt: suspect.releasedAt } } }),
   ]);
 
-  let flagged = 0, incorrect = 0, corrected = 0, unknown = 0, refundedIncorrectCents = 0;
+  let flagged = 0, incorrect = 0, corrected = 0, unknown = 0, refundedIncorrectCents = 0, refundedIncorrectCount = 0;
   const affectedOrderIds = new Set<string>();
   const dataGaps: string[] = [];
   for (const e of included) {
@@ -36,7 +36,11 @@ export async function computeBlastRadius(prisma: PrismaClient, incidentId: strin
     if (outcome.outcomeState === "CONFIRMED_INCORRECT" || outcome.outcomeState === "HUMAN_REVERSED") {
       incorrect++;
       if (decision.orderId) affectedOrderIds.add(decision.orderId);
-      if (decision.decisionType === "REFUND_APPROVED") refundedIncorrectCents += outcome.amountCents ?? 0;
+      // A refund the guard blocked has no amount: wrong, but no money moved.
+      if (decision.decisionType === "REFUND_APPROVED" && outcome.amountCents) {
+        refundedIncorrectCents += outcome.amountCents;
+        refundedIncorrectCount++;
+      }
     }
   }
 
@@ -61,6 +65,7 @@ export async function computeBlastRadius(prisma: PrismaClient, incidentId: strin
         otherConfigVersionRuns: otherVersionCount,
         preReleaseRuns: preReleaseCount,
         refundedIncorrectCents,
+        refundedIncorrectCount,
         criteria: `configVersion = ${suspect.versionLabel} AND startedAt >= ${suspect.releasedAt.toISOString()}`,
       } as Prisma.InputJsonValue,
       dataGaps,

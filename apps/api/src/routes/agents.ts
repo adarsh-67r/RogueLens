@@ -1,3 +1,4 @@
+import { appendAudit } from "@rogue-agent/db";
 import { createTrueForgeAdapter, type TrueForgeAdapter } from "@rogue-agent/trueforge-adapter";
 import { AppError } from "@rogue-agent/shared";
 import type { FastifyInstance } from "fastify";
@@ -19,8 +20,9 @@ export async function agentRoutes(instance: FastifyInstance, opts: { trueforge?:
     return agent;
   };
 
-  // Demo control: simulates a release by switching which config version the agent runs.
-  // shortcut: applies directly; Phase 9 routes SWITCH_CONFIG_VERSION through ApprovalRequest + AuditEvent.
+  // Demo control: simulates the monitored team shipping a release. It is not one of RogueLens's own irreversible
+  // actions (rollback, freeze, unfreeze), which all need an approval; an approval binds to an incident and none
+  // exists yet. It is audit-logged instead, so the trail shows who shipped what.
   app.post(
     "/api/agents/:agentId/active-config",
     { schema: { params: AgentParams, body: z.object({ configVersionId: z.uuid(), reason: z.string().min(1).max(500) }) } },
@@ -31,9 +33,15 @@ export async function agentRoutes(instance: FastifyInstance, opts: { trueforge?:
         where: { id: req.body.configVersionId, agentId: req.params.agentId, workspaceId },
       });
       if (!cv) throw new AppError("NOT_FOUND", "Config version not found for this agent.");
+      const before = await app.prisma.agentConfiguration.findUnique({ where: { agentId: req.params.agentId }, select: { activeConfigVersionId: true } });
       const activeConfig = await app.prisma.agentConfiguration.update({
         where: { agentId: req.params.agentId },
         data: { activeConfigVersionId: cv.id },
+      });
+      await appendAudit(app.prisma, {
+        workspaceId, actorType: "OPERATOR", actorId: req.operator!.id, action: "CONFIG_RELEASED_DEMO", resourceType: "AgentConfiguration",
+        resourceId: req.params.agentId, before: { activeConfigVersionId: before?.activeConfigVersionId }, after: { activeConfigVersionId: cv.id, label: cv.versionLabel, reason: req.body.reason },
+        evidenceRefs: [`config_version:${cv.id}`],
       });
       return { activeConfig };
     },

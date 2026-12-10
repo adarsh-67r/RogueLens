@@ -1,8 +1,8 @@
 "use client";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { useState, type ReactNode } from "react";
-import { api, fmtDate, fmtTime, money, usePoll } from "@/lib/api";
+import { useEffect, useState, type ReactNode } from "react";
+import { api, fmtDate, fmtDuration, fmtTime, money, moneyWhole, usePoll } from "@/lib/api";
 import { ApprovalPanel, ApprovalRow, type Approval } from "./approval-panel";
 import { Badge, Button, Card, ErrorNote, Lead, Loading, PageHeader, Status } from "./ui";
 
@@ -28,7 +28,32 @@ type Data = {
   controls: { toolName: string; state: string; version: number }[];
   suspect: { id: string; versionLabel: string } | null;
   memory: { id: string; summary: string; rootCauseSummary: string; isSeededFixture: boolean }[];
+  outcome: Outcome;
+  live: boolean;
 };
+type Outcome = { firstBadAt: string | null; detectedAt: string; containedAt: string | null; refundedInErrorCents: number | null; blockedAttempts: number; blockedCents: number };
+
+/** What RogueLens has done on this incident so far, as figures. Each appears only once its data exists. */
+function OutcomeFigures({ o }: { o: Outcome }) {
+  const ms = (a: string, b: string) => new Date(b).getTime() - new Date(a).getTime();
+  const items: { figure: string; words: string }[] = [];
+  if (o.firstBadAt) items.push({ figure: fmtDuration(ms(o.firstBadAt, o.detectedAt)), words: "from the first bad refund to the incident" });
+  if (o.containedAt) items.push({ figure: fmtDuration(ms(o.detectedAt, o.containedAt)), words: "from the incident to the freeze, your approval included" });
+  if (o.refundedInErrorCents) items.push({ figure: moneyWhole(o.refundedInErrorCents), words: "refunded in error before the freeze" });
+  if (o.containedAt) items.push({ figure: o.blockedAttempts ? moneyWhole(o.blockedCents) : "0", words: o.blockedAttempts ? `stopped: ${o.blockedAttempts} ${o.blockedAttempts === 1 ? "refund" : "refunds"} refused since the freeze` : "refunds attempted since the freeze" });
+  if (!items.length) return null;
+  return (
+    <dl className="-mt-4 mb-10 grid max-w-4xl grid-cols-2 gap-x-10 gap-y-5 md:grid-cols-4" aria-label="Outcome so far">
+      {items.map((i) => (
+        // dt (the words) comes first for screen readers; flex-col-reverse puts the figure on top visually.
+        <div key={i.words} className="flex min-w-0 flex-col-reverse gap-1">
+          <dt className="text-label text-muted text-pretty">{i.words}</dt>
+          <dd className="text-title font-medium tabular-nums text-foreground">{i.figure}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
 
 const ROLE = { BEHAVIOUR: "Behaviour analyst", CONFIGURATION: "Config investigator", IMPACT: "Impact analyst" } as Record<string, string>;
 const ROLE_Q = { BEHAVIOUR: "How did decisions change?", CONFIGURATION: "What changed in the agent?", IMPACT: "Who was affected?" } as Record<string, string>;
@@ -53,15 +78,33 @@ function TraceItem({ state, title, meta, children }: { state: "done" | "active" 
   );
 }
 
-function SpecialistCard({ step }: { step: Step }) {
+/** Ticks once a second while `on`, so running stages show time passing; idle otherwise. */
+function useNow(on: boolean) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!on) return;
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, [on]);
+  return now;
+}
+const t = (iso: string | null | undefined) => (iso ? new Date(iso).getTime() : null);
+/** "took 4 s" once a stage ended, "8 s so far" while it runs, nothing before it starts. */
+function span(start: number | null, end: number | null, now: number) {
+  if (start == null) return null;
+  return end != null ? `took ${fmtDuration(end - start)}` : `${fmtDuration(now - start)} so far`;
+}
+
+function SpecialistCard({ step, now }: { step: Step; now: number }) {
   const out = step.outputJson;
+  const took = span(t(step.startedAt), t(step.completedAt), now);
   return (
     <div className="min-w-0 py-1 md:border-l md:border-border md:pl-4 md:first:border-l-0 md:first:pl-0">
       <div className="flex items-center justify-between gap-2">
         <span className="text-xs font-medium text-foreground">{ROLE[step.specialistRole]}</span>
         <Status value={step.status} />
       </div>
-      <p className="mt-0.5 text-label text-subtle">{ROLE_Q[step.specialistRole]}{step.attemptCount > 1 && `, retried (${step.attemptCount} attempts)`}</p>
+      <p className="mt-0.5 text-label text-subtle">{ROLE_Q[step.specialistRole]}{step.attemptCount > 1 && `, retried (${step.attemptCount} attempts)`}{took && <span className="tabular-nums">, {took}</span>}</p>
       {out && (
         <ul className="mt-2.5 flex flex-col gap-1.5 text-xs text-muted">
           {out.findings.slice(0, 5).map((f) => <li key={f} className={`text-pretty ${f.startsWith("Added prompt line") ? "border-l-2 border-danger pl-2 font-mono text-label text-foreground" : ""}`}>{f}</li>)}
@@ -78,9 +121,11 @@ export function IncidentView() {
   const router = useRouter();
   const [busy, setBusy] = useState<string | null>(null);
   const [actionError, setActionError] = useState<Error | null>(null);
+  const running = data?.incident.investigations[0]?.status === "RUNNING";
+  const now = useNow(running);
   if (!data) return error ? <ErrorNote error={error} /> : <Loading />;
 
-  const { incident, controls, suspect, memory } = data;
+  const { incident, controls, suspect, memory, outcome, live } = data;
   const inv = incident.investigations[0];
   const report = inv?.reportJson;
   const pending = incident.approvals.filter((a) => a.status === "PENDING");
@@ -93,7 +138,8 @@ export function IncidentView() {
   const rolledBack = incident.approvals.some((a) => a.actionType === "SWITCH_CONFIG_VERSION" && a.status === "EXECUTED");
   const resolved = incident.status === "RESOLVED";
   const who = suspect?.versionLabel ?? "the new version";
-  const wrong = blast?.confirmedIncorrectCount || incident.sampleSize;
+  // observedValue counts the bad refunds only for this signal; for the others it is a rate or a call count.
+  const wrong = blast?.confirmedIncorrectCount || (incident.triggerSignal === "POLICY_INELIGIBLE_REFUND" ? incident.observedValue : null);
   const labelFor = (a: Approval) => (a.actionType === "SWITCH_CONFIG_VERSION" && a.payloadJson.targetConfigVersionId === previous?.id ? previous?.label : undefined);
 
   const act = async (key: string, fn: () => Promise<unknown>) => {
@@ -124,7 +170,7 @@ export function IncidentView() {
     : pending.length
       ? { text: "The investigation is paused on your approval below. Nothing changes until you decide." }
       : !inv
-        ? { text: `${who} made ${wrong} ${wrong === 1 ? "refund" : "refunds"} the policy forbids. Investigate to find the cause and contain it.`, action: investigateButton("Investigate") }
+        ? { text: `${wrong ? `${who} made ${wrong} ${wrong === 1 ? "refund" : "refunds"} the policy forbids` : `${who} is behaving unlike its baseline`}. Investigate to find the cause and contain it.`, action: investigateButton("Investigate") }
         : inv.status === "FAILED"
           ? { text: `The investigation stopped${inv.errorMessage ? `: ${inv.errorMessage}` : "."} Run it again.`, action: investigateButton("Investigate again") }
           : inv.currentStage && STAGE_WORDS[inv.currentStage]
@@ -134,6 +180,12 @@ export function IncidentView() {
               : frozen.length && rolledBack
                 ? { text: `Rolled back to ${previous?.label ?? "the previous version"}. Unfreeze ${frozen.map((f) => f.toolName).join(", ")} once you trust the fix.`, action: unfreezeButtons("primary") }
                 : { text: report?.summary ?? "The investigation finished.", action: rollbackButton };
+  // Stage timings from stored timestamps; a stage still running shows its elapsed time, ticking.
+  const timing = (start: number | null, end: number | null) => (end != null || running ? span(start, end, now) : null);
+  const stepsDone = !!inv && inv.steps.length > 0 && inv.steps.every((st) => st.completedAt);
+  const specEnd = stepsDone ? Math.max(...inv!.steps.map((st) => t(st.completedAt)!)) : null;
+  const reasonEnd = t(containment?.createdAt) ?? (inv?.currentStage === "DONE" ? t(inv.completedAt) : null);
+  const withTime = (time: string | null, text: string) => (time ? `${time}, ${text}` : text);
   const stepState = (i: number): "done" | "active" | "waiting" | "todo" | "failed" =>
     !inv ? "todo" : inv.status === "FAILED" && stageIdx === i ? "failed" : stageIdx > i || inv.currentStage === "DONE" ? "done" : stageIdx === i ? (i === 2 ? "waiting" : "active") : "todo";
 
@@ -149,7 +201,7 @@ export function IncidentView() {
           <span>Opened {fmtDate(incident.createdAt)}</span>
           {suspect && <><span>Suspect <span className="font-mono text-foreground">{suspect.versionLabel}</span></span></>}
         </>}
-        actions={<>
+        actions={live && <>
           <Button onClick={replay} busy={busy === "replay"} disabled={replayRunning} title={replayRunning ? "A replay is still running; open it below." : undefined}>
             {replayRunning ? "Replay running…" : "Replay a wrong decision"}
           </Button>
@@ -157,6 +209,7 @@ export function IncidentView() {
       />
       <ErrorNote error={actionError} />
       <Lead actions={lead.action}>{lead.text}</Lead>
+      <OutcomeFigures o={outcome} />
 
       <div className="grid gap-x-12 gap-y-8 lg:grid-cols-[minmax(0,1fr)_320px]">
         <div className="flex flex-col gap-8">
@@ -210,11 +263,16 @@ export function IncidentView() {
                 {incident.confidenceNote && <p className="mt-1.5 text-label text-subtle">{incident.confidenceNote}</p>}
               </TraceItem>
 
-              <TraceItem state={stepState(0)} title="Three specialists gather evidence in parallel" meta={inv ? "Read-only. Each is retried once; a failure is reported as missing evidence." : "starts when you investigate"}>
-                {inv && <div className="grid gap-4 md:grid-cols-3">{inv.steps.map((s) => <SpecialistCard key={s.id} step={s} />)}</div>}
+              {!live && !inv ? (
+                <TraceItem state="done" title="Contained and rolled back (recorded history)" meta="synthetic record; this agent has no live runs">
+                  <div className="-mx-4 divide-y divide-border">{[...incident.approvals].reverse().map((a) => <ApprovalRow key={a.id} approval={a} versionLabel={labelFor(a)} />)}</div>
+                </TraceItem>
+              ) : <>
+              <TraceItem state={stepState(0)} title="Three specialists gather evidence in parallel" meta={inv ? withTime(timing(t(inv.startedAt), specEnd), "read-only, each retried once; a failure is reported as missing evidence") : "starts when you investigate"}>
+                {inv && <div className="grid gap-4 md:grid-cols-3">{inv.steps.map((s) => <SpecialistCard key={s.id} step={s} now={now} />)}</div>}
               </TraceItem>
 
-              <TraceItem state={stepState(1)} title="Investigator weighs the evidence" meta="gpt-oss-120b on TrueForge">
+              <TraceItem state={stepState(1)} title="Investigator weighs the evidence" meta={withTime(specEnd != null ? timing(specEnd, reasonEnd) : null, "gpt-oss-120b on TrueForge")}>
                 {inv && stageIdx >= 1 && (
                   <div className="text-xs text-muted">
                     {memory.length > 0 && (
@@ -225,19 +283,20 @@ export function IncidentView() {
                 )}
               </TraceItem>
 
-              <TraceItem state={stepState(2)} title="Paused for human approval" meta="TrueForge Tool Approval">
+              <TraceItem state={stepState(2)} title="Paused for human approval" meta={withTime(containment ? timing(t(containment.createdAt), t(containment.decidedAt)) : null, "TrueForge Tool Approval")}>
                 {containment && <ApprovalRow approval={containment} />}
               </TraceItem>
 
-              <TraceItem state={frozen.length ? "done" : stepState(3)} title="Containment applied" meta={frozen.length ? "guard enforces it on every call" : undefined}>
+              <TraceItem state={frozen.length ? "done" : stepState(3)} title="Containment applied" meta={frozen.length ? withTime(containment?.decidedAt && containment.executedAt ? `applied in ${fmtDuration(t(containment.executedAt)! - t(containment.decidedAt)!)}` : null, "the guard enforces it on every call") : undefined}>
                 {frozen.length > 0 && <p className="text-xs text-muted"><span className="font-mono text-danger">{frozen.map((f) => f.toolName).join(", ")}</span> set to BLOCK (control v{frozen[0].version}). The agent still runs; its refunds are refused.</p>}
               </TraceItem>
 
               <TraceItem state={inv?.currentStage === "DONE" ? "done" : "todo"} title="Report ready" meta={inv?.completedAt ? fmtTime(inv.completedAt) : undefined} />
+              </>}
             </ol>
           </Card>
 
-          <Card title="Counterfactual replay">
+          {live && <Card title="Counterfactual replay">
             <p className="px-4 pt-3 text-xs text-muted text-pretty">
               Re-runs the latest wrong decision on its frozen inputs, once under {previous?.label ?? "the previous version"} and once under {suspect?.versionLabel ?? "the suspect"}, three times each.
               Only read tools exist in the replay, answered from the snapshot, so nothing is refunded.
@@ -255,7 +314,7 @@ export function IncidentView() {
                 ))}
               </ul>
             ) : <div className="h-3" />}
-          </Card>
+          </Card>}
         </div>
 
         <aside className="flex flex-col gap-8">
@@ -284,7 +343,7 @@ export function IncidentView() {
             <p className="border-t border-border px-4 py-2.5 text-label text-subtle">Rollback and unfreeze change the live agent, so each needs an operator’s approval first.</p>
           </Card>
 
-          {incident.approvals.length > 0 && (
+          {live && incident.approvals.length > 0 && (
             <Card title="Approvals on this incident">
               <div className="divide-y divide-border">{incident.approvals.map((a) => <ApprovalRow key={a.id} approval={a} versionLabel={labelFor(a)} />)}</div>
             </Card>

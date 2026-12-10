@@ -121,7 +121,19 @@ export function ErrorNote({ error }: { error: Error | null }) {
 }
 
 export function Loading({ label = "Loading" }: { label?: string }) {
-  return <div className="py-16 text-center text-data text-subtle" aria-live="polite">{label}…</div>;
+  // The shape of every console page: a status sentence, then a hairline section of rows.
+  return (
+    <div role="status" className="max-w-3xl py-2 motion-safe:animate-pulse">
+      <span className="sr-only">{label}…</span>
+      <div aria-hidden="true">
+        <div className="h-7 w-4/5 rounded bg-surface-elevated" />
+        <div className="mt-3 h-7 w-2/5 rounded bg-surface-elevated" />
+        <div className="mt-10 space-y-5 border-t border-border pt-8">
+          {["w-full", "w-11/12", "w-3/4", "w-5/6"].map((w) => <div key={w} className={"h-4 rounded bg-surface-elevated " + w} />)}
+        </div>
+      </div>
+    </div>
+  );
 }
 
 export function Ref({ href, children }: { href: string; children: ReactNode }) {

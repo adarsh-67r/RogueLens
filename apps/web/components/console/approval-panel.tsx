@@ -102,7 +102,7 @@ export function ApprovalRow({ approval, versionLabel }: { approval: Approval; ve
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3 text-xs">
       <Status value={approval.status} />
       <span className="min-w-0 flex-1 text-foreground">{ACTION_TEXT[approval.actionType]?.(approval, versionLabel) ?? approval.actionType}</span>
-      <span className="text-subtle">requested {fmtTime(approval.createdAt)} by {approval.requestedBy}</span>
+      <span className="basis-full text-subtle">requested {fmtTime(approval.createdAt)} by {approval.requestedBy}</span>
       {approval.decisionRationale && <p className="w-full text-muted">“{approval.decisionRationale}”{approval.failureReason && <span className="block text-danger">{approval.failureReason}</span>}</p>}
     </div>
   );

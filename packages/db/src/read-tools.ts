@@ -5,13 +5,31 @@ const DAY_MS = 86_400_000;
 const notFound = (what: string, id: string): ToolEvidenceResult => ({ status: "NOT_FOUND", message: `${what} ${id} not found.`, evidenceRefs: [] });
 
 /**
+ * Reads are safe to repeat, and Neon can refuse the first query after sitting idle, so retry once. After that,
+ * answer with a fixed error: Prisma's message carries server paths and must not reach the model or the console.
+ */
+async function attempt(read: () => Promise<ToolEvidenceResult>): Promise<ToolEvidenceResult> {
+  try {
+    return await read();
+  } catch {
+    await new Promise((r) => setTimeout(r, 1000));
+    try {
+      return await read();
+    } catch (err) {
+      console.error("read tool failed", err);
+      return { status: "ERROR", code: "DATA_UNAVAILABLE", message: "The data store could not be reached.", evidenceRefs: [] };
+    }
+  }
+}
+
+/**
  * The refund agent's three read tools, as plain functions. The live MCP server and the replay snapshot both
  * call these, so a replayed decision sees exactly what a live one would have seen.
  */
 export function readTools(prisma: PrismaClient, workspaceId: string) {
   const order = (orderId: string) => prisma.syntheticOrder.findFirst({ where: { id: orderId, workspaceId } });
 
-  return {
+  const reads = {
     async getOrder(orderId: string): Promise<ToolEvidenceResult> {
       const o = await order(orderId);
       if (!o) return notFound("Order", orderId);
@@ -60,5 +78,11 @@ export function readTools(prisma: PrismaClient, workspaceId: string) {
         evidenceRefs: [`order:${o.id}`, `policy:${policy.id}:${policy.rulesHash.slice(0, 12)}`],
       };
     },
+  };
+
+  return {
+    getOrder: (orderId: string) => attempt(() => reads.getOrder(orderId)),
+    getCustomerHistory: (customerId: string) => attempt(() => reads.getCustomerHistory(customerId)),
+    checkRefundPolicy: (...args: Parameters<typeof reads.checkRefundPolicy>) => attempt(() => reads.checkRefundPolicy(...args)),
   };
 }

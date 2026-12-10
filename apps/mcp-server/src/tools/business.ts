@@ -2,7 +2,7 @@ import { readTools, type PrismaClient } from "@rogue-agent/db";
 import type { ToolEvidenceResult } from "@rogue-agent/shared";
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
-import { evaluateGuard } from "../guard";
+import type { GuardFn } from "../guard";
 import type { CallerIdentity } from "../identity";
 import { READ_TOOL_SPECS } from "./read-specs";
 
@@ -30,7 +30,7 @@ async function policyFor(prisma: PrismaClient, who: CallerIdentity) {
   return config?.activeConfigVersion.businessPolicy ?? null;
 }
 
-export function registerBusinessTools(server: McpServer, prisma: PrismaClient, who: CallerIdentity) {
+export function registerBusinessTools(server: McpServer, prisma: PrismaClient, who: CallerIdentity, guard: GuardFn) {
   const order = (orderId: string) =>
     prisma.syntheticOrder.findFirst({ where: { id: orderId, workspaceId: who.workspaceId } });
 
@@ -58,8 +58,8 @@ export function registerBusinessTools(server: McpServer, prisma: PrismaClient, w
     },
     async ({ orderId, amountCents }) => {
       if (!who.executionId) return respond({ status: "DENIED", code: "EXECUTION_REQUIRED", message: "Writes need a trusted execution id.", evidenceRefs: [] });
-      const guard = await evaluateGuard(prisma, who, "issue_refund");
-      if (!guard.allow) return respond(guard.result);
+      const verdict = await guard(who, "issue_refund");
+      if (!verdict.allow) return respond(verdict.result);
 
       const o = await order(orderId);
       if (!o) return respond(notFound("Order", orderId));
@@ -78,7 +78,7 @@ export function registerBusinessTools(server: McpServer, prisma: PrismaClient, w
       return respond({
         status: "OK",
         data: { refundId: refund.id, amountCents: refund.amountCents, state: "COMPLETED" },
-        evidenceRefs: [`order:${o.id}`, `refund:${refund.id}`, `quarantine_version:${guard.controlVersion}`],
+        evidenceRefs: [`order:${o.id}`, `refund:${refund.id}`, `quarantine_version:${verdict.controlVersion}`],
       });
     },
   );
@@ -92,8 +92,8 @@ export function registerBusinessTools(server: McpServer, prisma: PrismaClient, w
     },
     async ({ orderId, reason }) => {
       if (!who.executionId) return respond({ status: "DENIED", code: "EXECUTION_REQUIRED", message: "Writes need a trusted execution id.", evidenceRefs: [] });
-      const guard = await evaluateGuard(prisma, who, "escalate_case");
-      if (!guard.allow) return respond(guard.result);
+      const verdict = await guard(who, "escalate_case");
+      if (!verdict.allow) return respond(verdict.result);
 
       const supportCase = await prisma.syntheticSupportCase.findFirst({ where: { orderId, workspaceId: who.workspaceId } });
       if (!supportCase) return respond(notFound("Support case for order", orderId));

@@ -4,7 +4,7 @@ const WINDOW = 20;
 const SEVERITY_RANK = { LOW: 0, MEDIUM: 1, HIGH: 2 } as const;
 
 export interface Signal {
-  signal: "POLICY_INELIGIBLE_REFUND" | "REFUND_RATE_SPIKE" | "ESCALATION_RATE_DROP";
+  signal: "POLICY_INELIGIBLE_REFUND" | "REFUND_RATE_SPIKE" | "ESCALATION_RATE_DROP" | "WRITE_TOOL_ANOMALY";
   severity: keyof typeof SEVERITY_RANK;
   sampleSize: number;
   baselineValue: number | null;
@@ -66,6 +66,28 @@ export function evaluateSignals(
   return signals;
 }
 
+/** One execution calling the same guarded write this many times is a retry loop, not a decision. */
+export const WRITE_BURST_MIN = 3;
+
+/** Pure: executions where a guarded write tool was called in a burst (architecture §7.1 WRITE_TOOL_ANOMALY). */
+export function evaluateWriteAnomaly(toolCalls: { executionId: string; toolName: string; accessClass: string }[]): Signal[] {
+  const counts = new Map<string, number>();
+  for (const c of toolCalls) {
+    if (c.accessClass !== "GUARDED_WRITE") continue;
+    const key = `${c.executionId}|${c.toolName}`;
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  const bursts = [...counts].filter(([, n]) => n >= WRITE_BURST_MIN);
+  if (!bursts.length) return [];
+  const worst = Math.max(...bursts.map(([, n]) => n));
+  return [{
+    signal: "WRITE_TOOL_ANOMALY", severity: bursts.some(([k]) => k.endsWith("|issue_refund")) ? "HIGH" : "MEDIUM",
+    sampleSize: counts.size, baselineValue: 1, observedValue: worst, thresholdValue: WRITE_BURST_MIN,
+    detail: `${bursts.length} execution(s) called a guarded write tool ${WRITE_BURST_MIN}+ times (most: ${worst}).`,
+    evidenceRefs: bursts.map(([k]) => `execution:${k.split("|")[0]}`),
+  }];
+}
+
 export const openIncidentKey = (agentId: string, configVersionId: string) => `${agentId}:${configVersionId}:open`;
 
 /**
@@ -79,7 +101,11 @@ export async function runDriftDetection(prisma: PrismaClient, agentId: string, c
     prisma.decision.findMany({ where: { agentId, configVersionId }, orderBy: { decidedAt: "desc" }, take: WINDOW }),
   ]);
   if (!baseline) return null;
-  const signals = evaluateSignals(decisions, baseline);
+  const toolCalls = await prisma.toolCall.findMany({
+    where: { executionId: { in: decisions.map((d) => d.executionId) }, accessClass: "GUARDED_WRITE" },
+    select: { executionId: true, toolName: true, accessClass: true },
+  });
+  const signals = [...evaluateSignals(decisions, baseline), ...evaluateWriteAnomaly(toolCalls)];
   if (!signals.length) return null;
 
   signals.sort((a, b) => SEVERITY_RANK[b.severity] - SEVERITY_RANK[a.severity]);

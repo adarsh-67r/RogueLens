@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useState } from "react";
 import { fmtDate, fmtTime, usePoll } from "@/lib/api";
+import { FleetTable, type FleetAgent } from "./fleet";
 import { Badge, Card, Empty, ErrorNote, Lead, Loading, PageHeader, Status, buttonClass } from "./ui";
 
 type Version = { id: string; versionLabel: string; versionNumber: number; promptText: string; promptHash: string; modelId: string; releaseNotes: string; releasedAt: string; toolAllowlist: string[] };
@@ -12,38 +13,25 @@ type Exec = {
   toolCalls: { toolName: string; guardDecision: string }[];
 };
 type Data = {
-  agent: { id: string; name: string; declaredObjective: string; configuration: { activeConfigVersion: Version } | null; configVersions: Version[] };
+  agent: { id: string; name: string; purpose: string; configuration: { activeConfigVersion: Version } | null; configVersions: Version[] };
   controls: { toolName: string; state: string; version: number }[];
   executions: Exec[];
+  live: boolean;
 };
 
 export function AgentsView() {
-  const { data, error } = usePoll<{ agents: { id: string; name: string; configuration: { activeConfigVersion: { versionLabel: string } } | null }[]; controls: { toolName: string; state: string }[] }>("/api/overview", 5000);
+  const { data, error } = usePoll<{ fleet: FleetAgent[] }>("/api/overview", 5000);
+  const needs = data?.fleet.filter((a) => a.openIncident || a.frozenTools.length) ?? [];
   return (
     <>
       <PageHeader title="Monitored agents" />
       <ErrorNote error={error} />
       {data && (
         <Lead>
-          {data.agents.length === 1 ? `RogueLens watches one agent: ${data.agents[0].name}, running ${data.agents[0].configuration?.activeConfigVersion.versionLabel}.` : `RogueLens watches ${data.agents.length} agents.`}
-          {" "}{data.controls.some((c) => c.state === "BLOCK") ? `Frozen: ${data.controls.filter((c) => c.state === "BLOCK").map((c) => c.toolName).join(", ")}.` : "All of its tools are allowed."}
+          RogueLens watches {data.fleet.length} agents. {needs.length ? `${needs.map((a) => a.name).join(" and ")} ${needs.length === 1 ? "needs" : "need"} you.` : "None needs you right now."}
         </Lead>
       )}
-      <Card>
-        {!data ? <Loading /> : (
-          <ul className="divide-y divide-border">
-            {data.agents.map((a) => (
-              <li key={a.id}>
-                <Link href={`/app/agents/${a.id}`} className="flex items-center gap-4 px-4 py-4 hover:bg-surface-elevated">
-                  <span className="text-sm text-foreground">{a.name}</span>
-                  <span className="text-label text-muted">running {a.configuration?.activeConfigVersion.versionLabel}</span>
-                  <span className="ml-auto flex gap-3 text-xs">{data.controls.map((c) => <span key={c.toolName} className="flex items-center gap-1.5 font-mono text-muted">{c.toolName}<Status value={c.state} /></span>)}</span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        )}
-      </Card>
+      {!data ? <Loading /> : <FleetTable agents={data.fleet} />}
     </>
   );
 }
@@ -73,7 +61,8 @@ export function AgentView() {
   if (!data) return error ? <ErrorNote error={error} /> : <Loading />;
   const { agent, controls, executions } = data;
   const active = agent.configuration?.activeConfigVersion;
-  const [v1, v2] = agent.configVersions;
+  // The latest prompt change: the one most likely to matter.
+  const [v1, v2] = agent.configVersions.length >= 2 ? agent.configVersions.slice(-2) : [];
   const decided = executions.filter((e) => e.decisions[0]);
   const broke = decided.filter((e) => e.decisions[0].decisionType === "REFUND_APPROVED" && e.decisions[0].policyEligibility === "INELIGIBLE");
   const brokeVersions = [...new Set(broke.map((e) => e.configVersion.versionLabel))];
@@ -83,11 +72,11 @@ export function AgentView() {
       <PageHeader
         crumbs={<Link href="/app/agents" className="hover:text-foreground">Agents</Link>}
         title={agent.name}
-        meta={<>{agent.declaredObjective && <span className="text-pretty">{agent.declaredObjective}</span>}<span>running {active?.versionLabel}</span><span className="font-mono">{active?.modelId}</span></>}
+        meta={<><span className="text-pretty">{agent.purpose}</span><span>running {active?.versionLabel}</span><span>{data.live ? "Live on TrueForge" : "Recorded history (synthetic), no live runs"}</span><span className="font-mono">{active?.modelId}</span></>}
       />
       <Lead>
         {decided.length === 0
-          ? "No decisions recorded yet. Start traffic from the overview."
+          ? (data.live ? "No decisions recorded yet. Start traffic from the overview." : "No recorded decisions.")
           : `${decided.length} decisions recorded. ${broke.length === 0 ? "None broke the refund policy." : `${broke.length} ${broke.length === 1 ? "refund" : "refunds"} broke the refund policy, all made by ${brokeVersions.join(" and ")}.`}`}
       </Lead>
       <div className="grid gap-x-12 gap-y-8 lg:grid-cols-[minmax(0,1fr)_300px]">

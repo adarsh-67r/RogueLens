@@ -3,6 +3,7 @@ import { AgentManifest, FixtureFiles } from "@rogue-agent/shared";
 import type { z } from "zod";
 import type { Prisma, PrismaClient } from "./generated/client";
 import { sha256, sha256Json } from "./hash";
+import { seedFleet } from "./fleet";
 import { hashPassword, verifyPassword } from "./password";
 
 export const DEMO_WORKSPACE_SLUG = "demo";
@@ -236,6 +237,8 @@ export async function seed(prisma: PrismaClient) {
       update: {},
     });
   }
+
+  await seedFleet(prisma, workspaceId, DEMO_WORKSPACE_SLUG, policy.id);
 
   return {
     workspace: workspace.slug,

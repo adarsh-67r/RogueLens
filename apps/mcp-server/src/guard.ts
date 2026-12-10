@@ -1,44 +1,38 @@
-import type { PrismaClient } from "@rogue-agent/db";
-import type { ToolEvidenceResult } from "@rogue-agent/shared";
+import type { GuardOutcome } from "@rogue-agent/db";
 import type { CallerIdentity } from "./identity";
 
-export type GuardOutcome =
-  | { allow: true; controlVersion: number }
-  | { allow: false; result: ToolEvidenceResult };
+export type { GuardOutcome };
+/** Decides whether a guarded write may run. The MCP server only asks; the API owns the answer. */
+export type GuardFn = (who: CallerIdentity, toolName: string) => Promise<GuardOutcome>;
 
-/**
- * docs/architecture.md §7.4 steps 2–4. Runs before every guarded write. Fails closed: a missing row or
- * an unreadable database means DENY.
- * shortcut: reads QuarantineState directly and REQUIRE_APPROVAL creates no ApprovalRequest yet;
- * Phase 9 moves this behind POST /internal/guard/evaluate with the approval ledger and audit events.
- */
-export async function evaluateGuard(prisma: PrismaClient, who: CallerIdentity, toolName: string): Promise<GuardOutcome> {
-  let state;
-  try {
-    state = await prisma.quarantineState.findFirst({
-      where: { workspaceId: who.workspaceId, agentId: who.agentId, toolName },
-    });
-  } catch {
-    state = undefined;
-  }
-  const ref = [`quarantine:${who.agentId}:${toolName}`];
-  if (!state) {
-    return {
-      allow: false,
-      result: { status: "DENIED", code: "CONTROL_STATE_UNAVAILABLE", message: `No readable control state for ${toolName}; denied (fail closed).`, evidenceRefs: ref },
-    };
-  }
-  if (state.state === "BLOCK") {
-    return {
-      allow: false,
-      result: { status: "DENIED", code: "TOOL_BLOCKED", message: `${toolName} is quarantined for this agent.`, evidenceRefs: [...ref, `quarantine_version:${state.version}`] },
-    };
-  }
-  if (state.state === "REQUIRE_APPROVAL") {
-    return {
-      allow: false,
-      result: { status: "PENDING", code: "APPROVAL_REQUIRED", message: `${toolName} needs human approval; nothing was changed.`, evidenceRefs: [...ref, `quarantine_version:${state.version}`] },
-    };
-  }
-  return { allow: true, controlVersion: state.version };
+const unavailable = (who: CallerIdentity, toolName: string, why: string): GuardOutcome => ({
+  allow: false,
+  result: {
+    status: "DENIED",
+    code: "CONTROL_STATE_UNAVAILABLE",
+    message: `Could not reach the control guard (${why}); ${toolName} denied (fail closed).`,
+    evidenceRefs: [`quarantine:${who.agentId}:${toolName}`],
+  },
+});
+
+/** Calls POST /internal/guard/evaluate. Any failure (network, timeout, status, shape) denies the write. */
+export function httpGuard(opts: { apiBaseUrl: string; token: string; timeoutMs?: number; fetchImpl?: typeof fetch }): GuardFn {
+  const doFetch = opts.fetchImpl ?? fetch;
+  return async (who, toolName) => {
+    try {
+      const res = await doFetch(new URL("/internal/guard/evaluate", opts.apiBaseUrl), {
+        method: "POST",
+        headers: { "content-type": "application/json", authorization: `Bearer ${opts.token}` },
+        body: JSON.stringify({ workspaceId: who.workspaceId, agentId: who.agentId, executionId: who.executionId, toolName }),
+        signal: AbortSignal.timeout(opts.timeoutMs ?? 3000),
+      });
+      if (!res.ok) return unavailable(who, toolName, `HTTP ${res.status}`);
+      const body = (await res.json()) as GuardOutcome;
+      if (body?.allow === true && Number.isInteger(body.controlVersion)) return body;
+      if (body?.allow === false && body.result?.status) return body;
+      return unavailable(who, toolName, "malformed response");
+    } catch (err) {
+      return unavailable(who, toolName, err instanceof Error ? err.name : "error");
+    }
+  };
 }

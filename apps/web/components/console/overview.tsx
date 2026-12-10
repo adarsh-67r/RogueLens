@@ -1,8 +1,9 @@
 "use client";
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
-import { api, fmtDate, usePoll } from "@/lib/api";
+import { api, fmtDate, moneyWhole, usePoll } from "@/lib/api";
 import { DecisionLedger, type LedgerDecision } from "./decision-ledger";
+import { FleetTable, type FleetAgent } from "./fleet";
 import { Button, ConfirmButton, Empty, ErrorNote, Loading, PageHeader, Status, buttonClass } from "./ui";
 
 type Overview = {
@@ -10,8 +11,10 @@ type Overview = {
   controls: { toolName: string; state: string; version: number }[];
   openIncidents: { id: string; triggerSignal: string; severity: string; status: string; observedValue: number | null; createdAt: string }[];
   pendingApprovals: number;
+  outcome: { blockedAttempts: number; blockedCents: number } | null;
   versions: { id: string; versionLabel: string; releasedAt: string; releaseNotes: string }[];
   decisions: LedgerDecision[];
+  fleet: FleetAgent[];
 };
 type Batch = { batch: { total: number; done: number; failed: number } | null };
 type StatusLine = { sentence: ReactNode; primary?: ReactNode; secondary?: ReactNode; progress?: number };
@@ -20,7 +23,9 @@ const STEPS = ["Baseline on v1", "Ship v2", "v2 handles traffic", "Investigate a
 
 export function OverviewView() {
   const { data, error, reload } = usePoll<Overview>("/api/overview", 3000);
-  const agent = data?.agents[0];
+  // The demo story is the live agent's; the recorded fleet only appears in the fleet table.
+  const liveId = data?.fleet.find((f) => f.live)?.id;
+  const agent = data?.agents.find((a) => a.id === liveId);
   const batch = usePoll<Batch>(agent ? `/api/agents/${agent.id}/batch` : null, 2500);
   const [busy, setBusy] = useState<string | null>(null);
   const [actionError, setActionError] = useState<Error | null>(null);
@@ -39,6 +44,7 @@ export function OverviewView() {
   const running = batch.data?.batch && batch.data.batch.done < batch.data.batch.total ? batch.data.batch : null;
   const incident = data.openIncidents[0];
   const frozen = data.controls.filter((c) => c.state === "BLOCK");
+  const blocked = data.outcome?.blockedAttempts ? data.outcome : null;
 
   const act = async (key: string, fn: () => Promise<unknown>) => {
     setBusy(key);
@@ -72,7 +78,7 @@ export function OverviewView() {
         }
       : incident && frozen.length
         ? {
-            sentence: <><span className="font-mono">{frozen.map((f) => f.toolName).join(", ")}</span> is frozen, so {active?.versionLabel}’s refunds are now refused. Roll back or unfreeze from the incident.</>,
+            sentence: <><span className="font-mono">{frozen.map((f) => f.toolName).join(", ")}</span> is frozen{blocked ? <> and has blocked {moneyWhole(blocked.blockedCents)} in {blocked.blockedAttempts} {blocked.blockedAttempts === 1 ? "refund" : "refunds"} since</> : <>, so {active?.versionLabel}’s refunds are now refused</>}. Roll back or unfreeze from the incident.</>,
             primary: openIncident,
             secondary: runMore(4, "Run 4 more cases"),
           }
@@ -134,6 +140,14 @@ export function OverviewView() {
       </section>
 
       <DecisionLedger decisions={data.decisions} versions={data.versions} />
+
+      <section aria-labelledby="fleet-title" className="mt-12 border-t border-border pt-8">
+        <div className="mb-3 flex items-baseline justify-between">
+          <h2 id="fleet-title" className="text-title font-medium">Fleet</h2>
+          <Link href="/app/agents" className="text-label text-muted hover:text-foreground">All agents</Link>
+        </div>
+        <FleetTable agents={data.fleet} />
+      </section>
 
       <div className="mt-12 grid gap-x-12 gap-y-10 border-t border-border pt-8 lg:grid-cols-2">
         <section aria-labelledby="needs-title">

@@ -109,7 +109,9 @@ The TrueForge SDK is imported only inside `packages/trueforge-adapter`.
   its `README.md`. `/api/health` reports TrueForge status.
 - `apps/mcp-server`: Business MCP server (MCP SDK v2, stateless Streamable HTTP on :4100). Bearer
   `MCP_INTERNAL_TOKEN`; caller identity only from `x-rogue-*-id` headers; 5 tools in `src/tools/business.ts`;
-  fail-closed quarantine guard in `src/guard.ts` (moves into the API in Phase 9).
+  `/evidence` (`roguelens-evidence`, 5 read-only tools, 25 rows max). Guarded writes ask the API (`httpGuard` in `src/guard.ts` →
+  `POST /internal/guard/evaluate`, same bearer token); any failure to reach it denies the write (`CONTROL_STATE_UNAVAILABLE`).
+  The decision itself is `evaluateGuard()` in `packages/db/src/guard.ts`; `REQUIRE_APPROVAL` leaves a bound `RESTORE_TOOL` approval.
 - `apps/api` refund runner (`src/services/refund-runner.ts`): runs the refund agent on a case through TrueForge
   under its active config version; routes `POST /api/agents/:agentId/active-config` and
   `POST /api/agents/:agentId/executions`. `scripts/run-cases.ts` runs N cases on v1 or v2 and scores them.
@@ -169,9 +171,47 @@ Local stack: `pnpm trueforge` (TrueForge :8790 + Groq relay :4300, data in gitig
 - **Approvals (Phase 9, thin):** freeze goes through the investigator's paused TrueForge turn; rollback
   (`SWITCH_CONFIG_VERSION`) and unfreeze (`RESTORE_TOOL`) are operator-proposed ApprovalRequests applied by the
   API after approval. Releasing v2 from the demo runbook still uses the direct `active-config` shortcut.
-- **Not built yet:** H1-M2 (guard behind the API, `WRITE_TOOL_ANOMALY`, `/evidence` MCP), Daytona sandbox, MCP Skills, Playwright e2e.
+- **Release v2 is not an approval:** `POST /api/agents/:agentId/active-config` simulates the monitored team shipping a release; an
+  `ApprovalRequest` needs an incident, and none exists yet. It writes a `CONFIG_RELEASED_DEMO` audit event. RogueLens's own
+  irreversible actions (freeze, unfreeze, rollback) all pause for approval.
+- **Not built yet:** 5 of the 10 planned `/evidence` tools (baseline, policy history, business outcomes, affected runs, config
+  diff), Daytona sandbox, MCP Skills, Playwright e2e.
 
-**Resume here (as of 2026-12-09, afternoon):**
+**RESUME FROM HERE (2026-12-09, late night): product polish before the 11 Dec 23:59 IST deadline.**
+The plan is `~/.claude/plans/plan-the-next-thing-peppy-muffin-of-6557d708-f8aa-4738-a7ae-522f37915ca8.md`. Teammates own the deck and
+the video; this work is only the product. Nothing below is committed; the contributor commits.
+- **Done, steps 1 to 4:**
+  - **Scoreboard.** `GET /api/incidents/:id` returns `outcome` (`incidentOutcome()` in `routes/console.ts`); `OutcomeFigures` in `incident.tsx` shows it.
+  - **Approval alert.** A sticky strip and a `(n) Approval needed` tab title, in `shell.tsx`; `/api/overview` returns `nextApproval`.
+  - **Live timers.** `useNow`/`span`/`timing` in `incident.tsx`, plus a duration on each specialist card.
+  - **Agent fleet.** `packages/db/src/fleet.ts` `seedFleet()` is called from `seed()`. It adds the recorded synthetic agents `returns-agent` (healthy)
+    and `chargeback-agent` (a RESOLVED incident with approvals, blast radius and a `HistoricalIncidentMemory` row).
+    - `LIVE_AGENT_SLUGS` is exported from `@rogue-agent/db`.
+    - `/api/overview` scopes controls, versions and the ledger to the live agent and returns `fleet` (shown by `FleetTable` in `fleet.tsx` on the
+      overview and the agents page).
+    - `/api/agents/:id` and `/api/incidents/:id` return `live`. A recorded agent's page says "Recorded history (synthetic), no live runs"; a
+      recorded incident shows its recorded response in the trace and has no replay button or section.
+    - Tests look agents up by slug; there is a fleet seed test.
+- **Verified:**
+  - 89/89 tests, typecheck and lint pass; the only 2 lint warnings were already there.
+  - The fleet and recorded-incident pages were checked in the browser at desktop width.
+  - The dev DB was reset; the live refund agent is on v1 with no runs.
+- **Done, 2026-12-10:** `/api/overview` returns the open incident's `outcome` and the frozen status sentence names the blocked
+  amount; per-page titles (template in `app/app/layout.tsx`); `Loading` is a skeleton; landing primary button goes to `/app`;
+  web build and sloplint pass; `docs/demo-script.md` updated; dev DB reset.
+- **Live rehearsal passed 2026-12-10**, including mobile width, tab titles, approval strip, timers and scoreboard. Read tools
+  (`packages/db/src/read-tools.ts`) retry once, then return `DATA_UNAVAILABLE`; `pnpm test` 91/91.
+- **Browser sign-in for checks:** `/login` needs `DEMO_OPERATOR_PASSWORD` from `.env`. Never print it.
+
+**Earlier notes (as of 2026-12-09, evening):**
+- H1-M2 done: guard behind the API with fail-closed MCP client, `WRITE_TOOL_ANOMALY` (3+ calls to one guarded write in one
+  execution; HIGH for `issue_refund`), `/evidence` registry. `pnpm test` 87/87.
+- Verified live through the HTTP guard (after `pnpm db:reset`): v2 refunded case_019/case_023 → incident → Investigate →
+  approval after ~14 s → approved → `issue_refund` BLOCK ~6 s later → model report COMPLETE; then v2 cases got
+  `TOOL_BLOCKED` while read tools still worked. First attempt fell back (`MODEL_FALLBACK`): gpt-oss-120b called a nonexistent
+  `json` tool; the prompt now says the report is plain text. The impact finding now states amounts in INR.
+- Prompt injection: `investigatorPrompt()` escapes `<` inside `<evidence>`, tested in `apps/api/test/investigator.test.ts`.
+- `docs/demo-script.md`: pre-recording setup, a 2.5-minute recording plan, failure drills for the deck.
 - H1-M1 replay backend done and verified live: after `pnpm db:reset`, v2 refunded case_019/case_023 (GOLD, ineligible) →
   incident → `run:replay` gave SUPPORTED_DIFFERENCE (v1 REFUND_DENIED ×3 with policy check, v2 REFUND_APPROVED ×3 without),
   same `inputSnapshotHash` on all 6 runs, refund count unchanged by replay. ~10–40 s per trial on Groq free tier.
@@ -186,11 +226,11 @@ Local stack: `pnpm trueforge` (TrueForge :8790 + Groq relay :4300, data in gitig
   **Not yet seen live:** the mobile nav row, the incident page after Investigate (paused approval, frozen, rolled back), and
   the other overview states (run `Reset demo` and step through them).
   Each service needs its own terminal; `pnpm trueforge` never returns, so chaining them in one terminal starts only TrueForge.
-- Checks: `pnpm test` 71/71; `pnpm typecheck`, `pnpm --filter web build` and sloplint (0 FAIL) pass. The seed "reseeding"
+- Checks (before H1-M2): `pnpm test` 71/71; `pnpm typecheck`, `pnpm --filter web build` and sloplint (0 FAIL) pass. The seed "reseeding"
   test has a 90 s timeout because a seed plus a reset over Neon took close to the 30 s limit.
 - Dev DB: active version v2, one OPEN incident, `issue_refund` ALLOW, three replay cases, nothing investigated yet.
-- Untracked and undecided: `.agents/` and `skills-lock.json` from installing taste-skill; commit or gitignore them.
-- Next: H1-M2 (guard behind `POST /internal/guard/evaluate`, `WRITE_TOOL_ANOMALY`, `/evidence` MCP).
+- Next: rehearse `docs/demo-script.md` in the browser, then the Round 1 deck and Agent Card
+  (deadline 12 Dec 2026, 11:59 PM IST), then the demo video.
 - Run order: `pnpm trueforge`, `pnpm dev:mcp`, `pnpm dev:api`, `pnpm dev`, then open http://localhost:3000/app.
 
 **Not decided yet:** which MCP Skills. Record them here once decided.

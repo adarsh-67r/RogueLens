@@ -8,3 +8,5 @@ export { appendAudit, type AuditInput } from "./audit";
 export { computeBlastRadius } from "./blast-radius";
 export { approvalPayloadHash, executeApprovedQuarantine, type ContainmentResult } from "./containment";
 export { readTools } from "./read-tools";
+export { FLEET_AGENT_SLUGS, LIVE_AGENT_SLUGS } from "./fleet";
+export { evaluateGuard, type GuardOutcome } from "./guard";

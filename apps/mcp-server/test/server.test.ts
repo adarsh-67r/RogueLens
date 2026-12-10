@@ -1,7 +1,7 @@
 import type { AddressInfo } from "node:net";
-import type { PrismaClient } from "@rogue-agent/db";
+import { evaluateGuard, type PrismaClient } from "@rogue-agent/db";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { evaluateGuard } from "../src/guard";
+import { httpGuard } from "../src/guard";
 import { createMcpHttpServer } from "../src/server";
 
 const TOKEN = "test-token-0123456789abcdef";
@@ -102,5 +102,69 @@ describe("MCP HTTP server boundary", () => {
     const text = await res.text();
     const json = JSON.parse(text.startsWith("{") ? text : text.split("\n").find((l) => l.startsWith("data:"))!.slice(5));
     expect(json.result.structuredContent).toMatchObject({ status: "DENIED", code: "CONTROL_STATE_UNAVAILABLE" });
+  });
+});
+
+describe("httpGuard (the MCP side of POST /internal/guard/evaluate)", () => {
+  const guardWith = (fetchImpl: typeof fetch) => httpGuard({ apiBaseUrl: "http://localhost:4000", token: TOKEN, fetchImpl });
+  const reply = (status: number, body: unknown) => (async () => new Response(JSON.stringify(body), { status })) as unknown as typeof fetch;
+
+  it("passes the API's allow and deny verdicts through", async () => {
+    expect(await guardWith(reply(200, { allow: true, controlVersion: 3 }))(who, "issue_refund")).toEqual({ allow: true, controlVersion: 3 });
+    const denied = { allow: false, result: { status: "DENIED", code: "TOOL_BLOCKED", message: "x", evidenceRefs: [] } };
+    expect(await guardWith(reply(200, denied))(who, "issue_refund")).toMatchObject({ allow: false, result: { code: "TOOL_BLOCKED" } });
+  });
+  it("sends the bearer token and the caller identity, never model-supplied arguments", async () => {
+    let seen: RequestInit | undefined;
+    await guardWith((async (_u: unknown, init?: RequestInit) => { seen = init; return new Response(JSON.stringify({ allow: true, controlVersion: 1 })); }) as unknown as typeof fetch)(who, "issue_refund");
+    expect((seen?.headers as Record<string, string>).authorization).toBe(`Bearer ${TOKEN}`);
+    expect(JSON.parse(seen?.body as string)).toMatchObject({ workspaceId: who.workspaceId, agentId: who.agentId, toolName: "issue_refund" });
+  });
+  it("fails closed when the API is unreachable, errors, or answers nonsense", async () => {
+    const down = (async () => { throw new TypeError("fetch failed"); }) as unknown as typeof fetch;
+    for (const g of [guardWith(down), guardWith(reply(500, {})), guardWith(reply(401, {})), guardWith(reply(200, { hello: "world" }))]) {
+      expect(await g(who, "issue_refund")).toMatchObject({ allow: false, result: { status: "DENIED", code: "CONTROL_STATE_UNAVAILABLE" } });
+    }
+  });
+  it("denies a write end to end when the injected guard denies it", async () => {
+    const deny = async () => ({ allow: false as const, result: { status: "DENIED" as const, code: "TOOL_BLOCKED", message: "blocked", evidenceRefs: [] } });
+    const srv = createMcpHttpServer({ prisma: fakePrisma(null), token: TOKEN, guard: deny });
+    await new Promise<void>((r) => srv.listen(0, "127.0.0.1", r));
+    try {
+      const res = await fetch(`http://localhost:${(srv.address() as AddressInfo).port}/mcp`, {
+        method: "POST",
+        headers: { "content-type": "application/json", accept: "application/json, text/event-stream", authorization: `Bearer ${TOKEN}`, "mcp-protocol-version": "2025-11-25", ...identityHeaders },
+        body: JSON.stringify({ jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "issue_refund", arguments: { orderId: "ord_001", amountCents: 100, reason: "t" } } }),
+      });
+      const text = await res.text();
+      const json = JSON.parse(text.startsWith("{") ? text : text.split("\n").find((l) => l.startsWith("data:"))!.slice(5));
+      expect(json.result.structuredContent).toMatchObject({ status: "DENIED", code: "TOOL_BLOCKED" });
+    } finally {
+      await new Promise<void>((r) => srv.close(() => r()));
+    }
+  });
+});
+
+describe("/evidence registry", () => {
+  const server = createMcpHttpServer({ prisma: fakePrisma(null), token: TOKEN });
+  let base = "";
+  beforeAll(async () => {
+    await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+    base = `http://localhost:${(server.address() as AddressInfo).port}/evidence`;
+  });
+  afterAll(() => new Promise<void>((r) => server.close(() => r())));
+
+  it("exposes only read-only tools, none of them a write", async () => {
+    const res = await fetch(base, {
+      method: "POST",
+      headers: { "content-type": "application/json", accept: "application/json, text/event-stream", authorization: `Bearer ${TOKEN}`, "mcp-protocol-version": "2025-11-25", ...identityHeaders },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list", params: {} }),
+    });
+    const text = await res.text();
+    const json = JSON.parse(text.startsWith("{") ? text : text.split("\n").find((l) => l.startsWith("data:"))!.slice(5));
+    const tools = json.result.tools as { name: string; annotations: { readOnlyHint: boolean } }[];
+    expect(tools.map((t) => t.name).sort()).toEqual(["get_agent_history", "get_execution_trace", "get_prompt_versions", "get_related_incidents", "get_tool_call_history"]);
+    expect(tools.every((t) => t.annotations.readOnlyHint)).toBe(true);
+    expect(tools.map((t) => t.name)).not.toContain("issue_refund");
   });
 });

@@ -24,7 +24,7 @@ describe.skipIf(!hasDb)("counterfactual replay (test database)", () => {
     prisma = createPrisma();
     await resetDemo(prisma);
     ws = await prisma.workspace.findUniqueOrThrow({ where: { slug: "demo" } });
-    const agent = await prisma.agent.findFirstOrThrow({ where: { workspaceId: ws.id } });
+    const agent = await prisma.agent.findFirstOrThrow({ where: { workspaceId: ws.id, slug: "refund-agent" } });
     agentId = agent.id;
     const versions = await prisma.configVersion.findMany({ where: { agentId }, orderBy: { versionNumber: "asc" } });
     [v1Id, v2Id] = [versions[0].id, versions[1].id];

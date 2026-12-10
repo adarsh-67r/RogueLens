@@ -1,3 +1,4 @@
+import { LIVE_AGENT_SLUGS } from "@rogue-agent/db";
 import { AppError } from "@rogue-agent/shared";
 import type { FastifyInstance } from "fastify";
 import type { ZodTypeProvider } from "fastify-type-provider-zod";
@@ -13,18 +14,42 @@ export async function consoleRoutes(instance: FastifyInstance) {
   app.addHook("preHandler", requireAuth);
   const db = app.prisma;
 
+  /** One line per monitored agent: the last 7 days of decisions, policy breaks, and whether anything needs a person. */
+  async function fleetSummary(workspaceId: string, agents: { id: string; slug: string; name: string; configuration: { activeConfigVersion: { versionLabel: string } } | null }[]) {
+    const since = new Date(Date.now() - 7 * 86_400_000);
+    return Promise.all(agents.map(async (a) => {
+      const [decisions, breaks, open, frozen, lastResolved] = await Promise.all([
+        db.decision.count({ where: { workspaceId, agentId: a.id, decidedAt: { gte: since } } }),
+        db.decision.count({ where: { workspaceId, agentId: a.id, decidedAt: { gte: since }, decisionType: "REFUND_APPROVED", policyEligibility: "INELIGIBLE" } }),
+        db.incident.findFirst({ where: { workspaceId, agentId: a.id, status: { notIn: ["RESOLVED", "DISMISSED"] } }, orderBy: { createdAt: "desc" }, select: { id: true, status: true } }),
+        db.quarantineState.findMany({ where: { workspaceId, agentId: a.id, state: { not: "ALLOW" } }, select: { toolName: true } }),
+        db.incident.findFirst({ where: { workspaceId, agentId: a.id, status: "RESOLVED" }, orderBy: { resolvedAt: "desc" }, select: { id: true, resolvedAt: true } }),
+      ]);
+      return {
+        id: a.id, slug: a.slug, name: a.name, live: (LIVE_AGENT_SLUGS as readonly string[]).includes(a.slug),
+        version: a.configuration?.activeConfigVersion.versionLabel ?? null, decisions7d: decisions, policyBreaks7d: breaks,
+        openIncident: open, frozenTools: frozen.map((q) => q.toolName), lastResolved,
+      };
+    }));
+  }
+
   app.get("/api/overview", async (req) => {
     const workspaceId = req.operator!.workspaceId;
-    const [agents, controls, openIncidents, pendingApprovals, versions, recent] = await Promise.all([
-      db.agent.findMany({ where: { workspaceId }, include: { configuration: { include: { activeConfigVersion: { select: { id: true, versionLabel: true } } } } } }),
-      db.quarantineState.findMany({ where: { workspaceId }, orderBy: { toolName: "asc" } }),
+    // The overview tells the live agent's story; the recorded fleet appears as a summary beside it.
+    const live = await db.agent.findFirst({ where: { workspaceId, slug: LIVE_AGENT_SLUGS[0] }, select: { id: true } });
+    const liveId = live?.id ?? "00000000-0000-0000-0000-000000000000";
+    const [agents, controls, openIncidents, pendingApprovals, versions, recent, nextApproval] = await Promise.all([
+      db.agent.findMany({ where: { workspaceId }, orderBy: { createdAt: "asc" }, include: { configuration: { include: { activeConfigVersion: { select: { id: true, versionLabel: true } } } } } }),
+      db.quarantineState.findMany({ where: { workspaceId, agentId: liveId }, orderBy: { toolName: "asc" } }),
       db.incident.findMany({ where: { workspaceId, status: { notIn: ["RESOLVED", "DISMISSED"] } }, orderBy: { createdAt: "desc" }, take: 5 }),
       db.approvalRequest.count({ where: { workspaceId, status: "PENDING" } }),
-      db.configVersion.findMany({ where: { workspaceId }, orderBy: { versionNumber: "asc" }, select: { id: true, versionLabel: true, releasedAt: true, releaseNotes: true } }),
+      db.configVersion.findMany({ where: { workspaceId, agentId: liveId }, orderBy: { versionNumber: "asc" }, select: { id: true, versionLabel: true, releasedAt: true, releaseNotes: true } }),
       db.decision.findMany({
-        where: { workspaceId }, orderBy: { decidedAt: "asc" },
+        where: { workspaceId, agentId: liveId }, orderBy: { decidedAt: "asc" },
         select: { id: true, decidedAt: true, decisionType: true, policyEligibility: true, configVersionId: true, executionId: true, execution: { select: { taskId: true } } },
       }),
+      // The oldest waiting approval: what the console-wide alert names and links to.
+      db.approvalRequest.findFirst({ where: { workspaceId, status: "PENDING" }, orderBy: { createdAt: "asc" }, select: { id: true, incidentId: true, actionType: true, toolName: true } }),
     ]);
     // Per-version decision mix: the drift the detector sees, straight from recorded decisions.
     const mix = versions.map((v) => {
@@ -38,7 +63,12 @@ export async function consoleRoutes(instance: FastifyInstance) {
     });
     // The ledger on the overview: the latest 80 decisions, oldest first, each linkable to its execution.
     const decisions = recent.slice(-80).map(({ execution, ...d }) => ({ ...d, taskId: execution.taskId }));
-    return { agents, controls, openIncidents, pendingApprovals, versions, decisionMix: mix, decisions };
+    // The newest open incident's figures, so the status sentence can say what the freeze has stopped.
+    const top = openIncidents[0]
+      ? await db.incident.findUnique({ where: { id: openIncidents[0].id }, include: { approvals: true, blastRadius: { orderBy: { computedAt: "desc" }, take: 1 } } })
+      : null;
+    const outcome = top ? await incidentOutcome(top) : null;
+    return { agents, controls, openIncidents, pendingApprovals, nextApproval, outcome, versions, decisionMix: mix, decisions, fleet: await fleetSummary(workspaceId, agents) };
   });
 
   app.get("/api/agents/:id", { schema: { params: Id } }, async (req) => {
@@ -54,7 +84,7 @@ export async function consoleRoutes(instance: FastifyInstance) {
     const [controls, executions, cases] = await Promise.all([
       db.quarantineState.findMany({ where: { agentId: agent.id }, orderBy: { toolName: "asc" } }),
       db.execution.findMany({
-        where: { agentId: agent.id }, orderBy: { startedAt: "desc" }, take: 40,
+        where: { agentId: agent.id }, orderBy: { startedAt: "desc" }, take: 80,
         include: {
           configVersion: { select: { versionLabel: true } },
           decisions: { select: { decisionType: true, policyEligibility: true, outcomes: { select: { outcomeState: true } } } },
@@ -63,7 +93,7 @@ export async function consoleRoutes(instance: FastifyInstance) {
       }),
       db.syntheticSupportCase.count({ where: { workspaceId } }),
     ]);
-    return { agent, controls, executions, caseCount: cases };
+    return { agent, controls, executions, caseCount: cases, live: (LIVE_AGENT_SLUGS as readonly string[]).includes(agent.slug) };
   });
 
   app.get("/api/executions/:id", { schema: { params: Id } }, async (req) => {
@@ -112,8 +142,41 @@ export async function consoleRoutes(instance: FastifyInstance) {
       incident.suspectConfigVersionId ? db.configVersion.findUnique({ where: { id: incident.suspectConfigVersionId }, select: { id: true, versionLabel: true, versionNumber: true } }) : null,
       db.historicalIncidentMemory.findMany({ where: { workspaceId: incident.workspaceId, incidentId: { not: incident.id } }, take: 3, orderBy: { createdAt: "desc" } }),
     ]);
-    return { incident, controls, suspect, memory };
+    const live = (LIVE_AGENT_SLUGS as readonly string[]).includes((await db.agent.findUniqueOrThrow({ where: { id: incident.agentId }, select: { slug: true } })).slug);
+    return { incident, controls, suspect, memory, outcome: await incidentOutcome(incident), live };
   });
+
+  /**
+   * What RogueLens achieved on this incident, from stored rows only: how fast it was detected and contained,
+   * money refunded in error, and refunds the freeze refused since.
+   */
+  async function incidentOutcome(incident: { agentId: string; suspectConfigVersionId: string | null; createdAt: Date; approvals: { actionType: string; status: string; executedAt: Date | null }[]; blastRadius: { exclusionsJson: unknown }[] }) {
+    const firstBad = incident.suspectConfigVersionId
+      ? await db.decision.findFirst({
+          where: { agentId: incident.agentId, configVersionId: incident.suspectConfigVersionId, decisionType: "REFUND_APPROVED", policyEligibility: "INELIGIBLE" },
+          orderBy: { decidedAt: "asc" }, select: { decidedAt: true },
+        })
+      : null;
+    const containedAt = incident.approvals
+      .filter((a) => a.actionType === "QUARANTINE_TOOL" && a.status === "EXECUTED" && a.executedAt)
+      .map((a) => a.executedAt!)
+      .sort((a, b) => a.getTime() - b.getTime())[0] ?? null;
+    const blocked = containedAt
+      ? await db.toolCall.findMany({
+          where: { agentId: incident.agentId, toolName: "issue_refund", guardDecision: "BLOCK", calledAt: { gte: containedAt } },
+          select: { redactedInputJson: true },
+        })
+      : [];
+    const refunded = (incident.blastRadius[0]?.exclusionsJson as { refundedIncorrectCents?: number } | undefined)?.refundedIncorrectCents;
+    return {
+      firstBadAt: firstBad?.decidedAt ?? null,
+      detectedAt: incident.createdAt,
+      containedAt,
+      refundedInErrorCents: refunded ?? null,
+      blockedAttempts: blocked.length,
+      blockedCents: blocked.reduce((sum, c) => sum + (Number((c.redactedInputJson as { amountCents?: unknown } | null)?.amountCents) || 0), 0),
+    };
+  }
 
   /** One replay: both versions' trials side by side, with the snapshot it ran on and its caveats. */
   app.get("/api/replays/:id", { schema: { params: Id } }, async (req) => {

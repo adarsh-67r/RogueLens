@@ -1,12 +1,22 @@
 "use client";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import type { ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 import { api, usePoll } from "@/lib/api";
 import { buttonClass } from "./ui";
 
 type Me = { operator: { displayName: string; email: string; role: string } };
-type Pulse = { pendingApprovals: number; controls: { toolName: string; state: string }[]; openIncidents: { id: string }[] };
+type Pulse = {
+  pendingApprovals: number; controls: { toolName: string; state: string }[]; openIncidents: { id: string }[];
+  nextApproval: { id: string; incidentId: string; actionType: string; toolName: string | null } | null;
+};
+
+const ASK: Record<string, (tool: string | null) => string> = {
+  QUARANTINE_TOOL: (t) => `freeze ${t}`,
+  RESTORE_TOOL: (t) => `unfreeze ${t}`,
+  SWITCH_CONFIG_VERSION: () => "roll the agent back",
+};
+const TITLE_PREFIX = /^\(\d+\) Approval needed · /;
 
 const NAV = [
   { href: "/app", label: "Overview", exact: true },
@@ -22,6 +32,24 @@ export function AppShell({ children }: { children: ReactNode }) {
   const me = usePoll<Me>("/api/auth/me", 0);
   const pulse = usePoll<Pulse>("/api/overview", 4000);
   const blocked = pulse.data?.controls.filter((c) => c.state !== "ALLOW") ?? [];
+  const waiting = pulse.data?.pendingApprovals ?? 0;
+  const next = pulse.data?.nextApproval;
+  // Hidden where the approval panel itself is on screen.
+  const showAlert = !!next && path !== "/app/approvals" && path !== `/app/incidents/${next.incidentId}`;
+
+  // The tab shows the wait too, so the operator notices from another tab or window.
+  useEffect(() => {
+    const apply = () => {
+      const base = document.title.replace(TITLE_PREFIX, "");
+      const next = waiting ? `(${waiting}) Approval needed · ${base}` : base;
+      if (document.title !== next) document.title = next;
+    };
+    apply();
+    // Next writes the new page's title after a navigation, so re-apply whenever the head changes.
+    const watcher = new MutationObserver(apply);
+    watcher.observe(document.head, { childList: true, subtree: true, characterData: true });
+    return () => watcher.disconnect();
+  }, [waiting]);
 
   const logout = async () => {
     await api("/api/auth/logout", { method: "POST" }).catch(() => undefined);
@@ -81,6 +109,14 @@ export function AppShell({ children }: { children: ReactNode }) {
         <nav aria-label="Console" className="sticky top-11 z-10 flex gap-1 overflow-x-auto border-b border-border bg-background px-4 py-1 md:hidden">
           {links(true)}
         </nav>
+        {showAlert && next && (
+          <div role="status" className="sticky top-11 z-10 flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-accent/40 bg-accent/10 px-5 py-2.5 text-data max-md:top-[89px] md:px-6">
+            <span className="text-foreground">
+              RogueLens is waiting for your approval to {ASK[next.actionType]?.(next.toolName) ?? "act"}{waiting > 1 ? ` (and ${waiting - 1} more)` : ""}. Nothing changes until you decide.
+            </span>
+            <Link href={`/app/incidents/${next.incidentId}`} className={`ml-auto ${buttonClass("primary")}`}>Review</Link>
+          </div>
+        )}
         <main id="main" className="mx-auto w-full max-w-[1180px] flex-1 px-5 py-8 md:px-6">{children}</main>
       </div>
     </div>

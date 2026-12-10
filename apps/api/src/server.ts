@@ -15,6 +15,7 @@ import { agentRoutes } from "./routes/agents";
 import { consoleRoutes } from "./routes/console";
 import { authRoutes } from "./routes/auth";
 import { healthRoutes } from "./routes/health";
+import { internalRoutes } from "./routes/internal";
 
 declare module "fastify" {
   interface FastifyInstance {
@@ -23,7 +24,7 @@ declare module "fastify" {
 }
 
 export async function buildServer(
-  opts: { prisma?: PrismaClient; trueforge?: TrueForgeAdapter; logger?: boolean } = {},
+  opts: { prisma?: PrismaClient; trueforge?: TrueForgeAdapter; logger?: boolean; internalToken?: string } = {},
 ) {
   const app = Fastify({
     logger:
@@ -60,6 +61,7 @@ export async function buildServer(
   );
 
   await app.register(healthRoutes, { trueforge: opts.trueforge });
+  await app.register(internalRoutes, { token: opts.internalToken });
   await app.register(authRoutes);
   await app.register(agentRoutes, { trueforge: opts.trueforge });
   await app.register(consoleRoutes);

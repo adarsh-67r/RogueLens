@@ -99,17 +99,17 @@ export default function Home() {
               </p>
               <div className="mt-6 flex flex-wrap gap-3 text-sm">
                 <a
+                  href="/app"
+                  className="rounded-md bg-foreground px-4 py-2.5 font-medium text-background transition-colors hover:bg-white/85"
+                >
+                  Open the live demo
+                </a>
+                <a
                   href={GITHUB_URL}
-                  className="flex items-center gap-2 rounded-md bg-foreground px-4 py-2.5 font-medium text-background transition-colors hover:bg-white/85"
+                  className="flex items-center gap-2 rounded-md border border-border px-4 py-2.5 transition-colors hover:border-subtle"
                 >
                   <GitHubMark />
                   View on GitHub
-                </a>
-                <a
-                  href="/app"
-                  className="rounded-md border border-border px-4 py-2.5 transition-colors hover:border-subtle"
-                >
-                  Open the live demo
                 </a>
                 <a
                   href="#investigation"
@@ -210,7 +210,7 @@ export default function Home() {
       <footer className="overflow-hidden border-t border-border">
         <div className={`${shell} flex flex-wrap items-center justify-between gap-6 py-12`}>
           <div>
-            <p className="text-lg font-medium tracking-tight">Operator console coming soon.</p>
+            <p className="text-lg font-medium tracking-tight">The operator console is live.</p>
             <p className="mt-1 text-sm text-muted">Built for Code Relay 5.0, IIT Bhubaneswar. All demo data is synthetic.</p>
           </div>
           <a

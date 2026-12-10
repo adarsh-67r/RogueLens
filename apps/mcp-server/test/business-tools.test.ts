@@ -17,7 +17,7 @@ describe.skipIf(!hasDb)("business tools (test database)", () => {
     prisma = createPrisma();
     await resetDemo(prisma);
     const ws = await prisma.workspace.findUniqueOrThrow({ where: { slug: "demo" } });
-    const agent = await prisma.agent.findFirstOrThrow({ where: { workspaceId: ws.id } });
+    const agent = await prisma.agent.findFirstOrThrow({ where: { workspaceId: ws.id, slug: "refund-agent" } });
     const config = await prisma.agentConfiguration.findUniqueOrThrow({ where: { agentId: agent.id }, include: { activeConfigVersion: true } });
     const exec = await prisma.execution.create({
       data: {

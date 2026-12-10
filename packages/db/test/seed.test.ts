@@ -18,7 +18,7 @@ describe.skipIf(!hasDb)("seed (test database)", () => {
       prisma.syntheticCustomer.count(), prisma.syntheticOrder.count(), prisma.syntheticSupportCase.count(),
       prisma.syntheticCaseFixture.count(), prisma.historicalIncidentMemory.count(), prisma.agentConfiguration.count(),
     ]),
-    hashes: await prisma.configVersion.findMany({ orderBy: { versionNumber: "asc" }, select: { promptHash: true, toolSchemaHash: true } }),
+    hashes: await prisma.configVersion.findMany({ orderBy: [{ versionNumber: "asc" }, { promptHash: "asc" }], select: { promptHash: true, toolSchemaHash: true } }),
     operatorHash: (await prisma.operator.findFirstOrThrow()).passwordHash,
   });
 
@@ -31,9 +31,10 @@ describe.skipIf(!hasDb)("seed (test database)", () => {
   it("seeds a demo workspace with v1 active and distinct v1/v2 prompt hashes", async () => {
     const ws = await prisma.workspace.findUniqueOrThrow({ where: { slug: "demo" } });
     expect(ws.isDemo).toBe(true);
-    const [v1, v2] = await prisma.configVersion.findMany({ orderBy: { versionNumber: "asc" } });
+    const agent = await prisma.agent.findFirstOrThrow({ where: { slug: "refund-agent" } });
+    const [v1, v2] = await prisma.configVersion.findMany({ where: { agentId: agent.id }, orderBy: { versionNumber: "asc" } });
     expect(v1.promptHash).not.toBe(v2.promptHash);
-    const config = await prisma.agentConfiguration.findFirstOrThrow();
+    const config = await prisma.agentConfiguration.findFirstOrThrow({ where: { agentId: agent.id } });
     expect(config.activeConfigVersionId).toBe(v1.id);
     const policy = await prisma.businessPolicy.findFirstOrThrow();
     expect(policy.rulesHash).toBe(sha256Json(policy.rulesJson));
@@ -55,6 +56,23 @@ describe.skipIf(!hasDb)("seed (test database)", () => {
     await resetDemo(prisma);
     expect((await prisma.quarantineState.findUniqueOrThrow({ where: { scopeKey: key } })).state).toBe("ALLOW");
   }, 90_000); // a seed plus a truncate-and-reseed: ~30 s of round trips to Neon
+
+  it("seeds a recorded fleet: one healthy agent, one with a resolved incident and its memory", async () => {
+    const agents = await prisma.agent.findMany({ orderBy: { slug: "asc" } });
+    expect(agents.map((x) => x.slug)).toEqual(["chargeback-agent", "refund-agent", "returns-agent"]);
+    const returns = agents.find((x) => x.slug === "returns-agent")!;
+    expect(await prisma.decision.count({ where: { agentId: returns.id } })).toBeGreaterThan(30);
+    expect(await prisma.decision.count({ where: { agentId: returns.id, decisionType: "REFUND_APPROVED", policyEligibility: "INELIGIBLE" } })).toBe(0);
+    expect(await prisma.incident.count({ where: { agentId: returns.id } })).toBe(0);
+    const chargeback = agents.find((x) => x.slug === "chargeback-agent")!;
+    const incident = await prisma.incident.findFirstOrThrow({ where: { agentId: chargeback.id }, include: { historicalMemory: true, approvals: true } });
+    expect(incident.status).toBe("RESOLVED");
+    expect(incident.historicalMemory?.rootCauseSummary).toMatch(/v2/);
+    expect(incident.approvals.every((x) => x.status === "EXECUTED")).toBe(true);
+    // The refund agent's live demo starts clean: no decisions, no incident.
+    const refund = agents.find((x) => x.slug === "refund-agent")!;
+    expect(await prisma.decision.count({ where: { agentId: refund.id } })).toBe(0);
+  });
 
   it("refuses to reset outside demo mode", async () => {
     process.env.DEMO_MODE = "false";
