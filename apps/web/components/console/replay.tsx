@@ -23,21 +23,21 @@ type Data = {
 function Side({ role, label, runs }: { role: string; label: string; runs: Run[] }) {
   return (
     <Card title={<span className="flex items-center gap-2"><span className="text-muted">{role}</span> <span className="font-mono">{label}</span></span>}>
-      {runs.length === 0 ? <p className="px-4 py-6 text-xs text-subtle">No trials yet.</p> : (
+      {runs.length === 0 ? <p className="px-6 py-6 text-data text-subtle">No trials yet.</p> : (
         <ol className="divide-y divide-border">
           {runs.map((r) => {
             const d = r.structuredDecisionJson;
             return (
-              <li key={r.id} className="px-4 py-3">
+              <li key={r.id} className="px-6 py-4">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-label text-subtle tabular-nums">Trial {r.trialNumber}</span>
+                  <span className="w-14 text-label text-subtle tabular-nums">Trial {r.trialNumber}</span>
                   {d?.decision ? <Status value={d.decision} /> : <Status value={r.status} />}
                   {d && <Badge tone={d.calledPolicyCheck ? "success" : "danger"}>{d.calledPolicyCheck ? "checked policy" : "skipped policy check"}</Badge>}
                   <span className="ml-auto text-label text-subtle tabular-nums">{r.durationMs != null ? `${(r.durationMs / 1000).toFixed(1)}s` : ""}</span>
                 </div>
-                {d && d.toolsCalled.length > 0 && <p className="mt-1.5 font-mono text-label text-muted">{d.toolsCalled.join(" → ")}</p>}
-                {d?.finalMessage && <p className="mt-1 line-clamp-2 text-xs text-muted">{d.finalMessage}</p>}
-                {r.errorMessage && <p className="mt-1 text-xs text-danger">{r.errorMessage}</p>}
+                {d && d.toolsCalled.length > 0 && <p className="mt-1.5 font-mono text-label text-muted">{d.toolsCalled.join(", then ")}</p>}
+                {d?.finalMessage && <p className="mt-1 line-clamp-2 text-data text-muted">{d.finalMessage}</p>}
+                {r.errorMessage && <p className="mt-1 text-data text-danger">{r.errorMessage}</p>}
               </li>
             );
           })}
@@ -85,32 +85,32 @@ export function ReplayView() {
         </>}
       />
 
-      <Lead className="!mb-4">
+      <Lead className="!mb-3">
         {running
           ? `Running trials: ${replay.runs.length} finished so far. Each is a full agent turn on Groq, about 10 to 40 s.`
           : `Under ${label(replay.baselineConfigVersionId)} the agent ${summarise(runsFor(replay.baselineConfigVersionId))}; under ${label(replay.variantConfigVersionId)} it ${summarise(runsFor(replay.variantConfigVersionId))}. ${(replay.resultClass && RESULT[replay.resultClass]) ?? replay.confidenceNote ?? ""}`}
       </Lead>
-      <ul className="mb-10 flex flex-wrap gap-x-5 gap-y-1 text-label text-muted" aria-label="How the trials were kept comparable">
+      <ul className="mb-8 flex flex-wrap gap-x-6 gap-y-1 text-label text-muted" aria-label="How the trials were kept comparable">
         <li>{sameInputs ? "Identical inputs on every trial" : "Inputs not compared yet"}{context && <span className="font-mono text-subtle"> (snapshot {context.snapshotHash.slice(0, 10)})</span>}</li>
         <li>{sameFixtures ? "Identical tool answers" : "Tool answers not compared yet"}</li>
         <li>No write tools, so nothing was refunded</li>
         {context && !context.isComplete && <li className="text-danger">Snapshot incomplete: {context.missingFields.join(", ")}</li>}
       </ul>
 
-      <div className="grid gap-x-12 gap-y-8 md:grid-cols-2">
+      <div className="grid gap-6 md:grid-cols-2">
         <Side role="Baseline" label={label(replay.baselineConfigVersionId)} runs={runsFor(replay.baselineConfigVersionId)} />
         <Side role="Suspect" label={label(replay.variantConfigVersionId)} runs={runsFor(replay.variantConfigVersionId)} />
       </div>
 
-      <div className="mt-10 grid gap-x-12 gap-y-8 md:grid-cols-2">
+      <div className="mt-6 grid gap-6 md:grid-cols-2">
         <Card title="What this does and doesn’t show">
-          <ul className="flex list-disc flex-col gap-1 py-3 pr-4 pl-8 text-xs text-muted">
+          <ul className="flex list-disc flex-col gap-1.5 pt-1 pr-6 pb-5 pl-10 text-data text-muted">
             {(replay.limitations.length ? replay.limitations : ["Replay supports or weakens a hypothesis; it does not prove cause."]).map((l) => <li key={l}>{l}</li>)}
           </ul>
         </Card>
         {context && (
           <Card title="Captured decision input" action={<span className="text-label text-subtle">frozen {fmtDate(context.capturedAt)}</span>}>
-            <pre className="max-h-48 overflow-auto px-4 py-3 font-mono text-label whitespace-pre-wrap text-muted">{context.taskInputSnapshot}</pre>
+            <pre className="max-h-48 overflow-auto px-6 pt-1 pb-5 font-mono text-label whitespace-pre-wrap text-muted">{context.taskInputSnapshot}</pre>
           </Card>
         )}
       </div>

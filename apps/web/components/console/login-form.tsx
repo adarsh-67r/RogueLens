@@ -25,12 +25,12 @@ export function LoginForm({ demoEmail }: { demoEmail: string }) {
       <label className="flex flex-col gap-1.5 text-xs text-muted">
         Email
         <input name="email" type="email" required autoComplete="username" defaultValue={demoEmail}
-          className="rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus:border-accent" />
+          className="min-h-11 rounded-lg border border-border bg-background px-3 text-data text-foreground outline-none focus:border-accent" />
       </label>
       <label className="flex flex-col gap-1.5 text-xs text-muted">
         Password
         <input name="password" type="password" required autoComplete="current-password" autoFocus
-          className="rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus:border-accent" />
+          className="min-h-11 rounded-lg border border-border bg-background px-3 text-data text-foreground outline-none focus:border-accent" />
       </label>
       {error && <p role="alert" className="text-xs text-danger">{error}</p>}
       <Button type="submit" variant="primary" busy={busy}>{busy ? "Signing in…" : "Sign in"}</Button>

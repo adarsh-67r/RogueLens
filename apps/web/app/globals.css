@@ -4,16 +4,9 @@
 /* Hallmark · answered F25 · on phones the five-step list collapses to the step in view; each step still shows its title and body as you scroll */
 /* Hallmark · waive 64 · mono is the outlier face, used only for refund-agent decisions, log lines and approval scope keys · the incident console shows log output, not labels */
 /* Hallmark · dismissed 74 · #3b82f6 is the accent named in docs/architecture.md §2.4, the project's own token, kept for the console */
-/* Hallmark · console /app/* · redesign: restyle · shape: app screen · scope: app · genre: modern-minimal (inferred)
- * theme: brand (docs/architecture.md §2.4 palette, Geist, JetBrains Mono) · v2.0.0
- * critique: the console read as a stock admin kit: mono pills for every status, dot-joined meta, a header bar on every card, boxes in boxes; now one type scale, plain-language statuses, mono only for ids, hashes and codes */
-/* Hallmark · dropped the "RL" letter tile beside the wordmark (shell, login) · a generated monogram, no logo asset in the project, and the landing never used it */
-/* Hallmark · dismissed kept-links 18/26 · the 8 "missing" items are card captions and badges passed as action props, reworded to drop dot-joined meta; every href in every file is unchanged */
-/* Hallmark · dropped the second "Replay a wrong decision" button in the replay card · the same action sits in the incident header; two buttons for one action on one page */
-/* Hallmark · moved onClick={reset} to onConfirm={reset} (overview, settings) · the same handler, now behind an inline two-step confirm instead of window.confirm() */
 @import "tailwindcss";
 
-/* Tokens from docs/architecture.md §2.4. Shared by the landing page and the future console. */
+/* Tokens from docs/architecture.md §2.4. Used by the landing page; the console overrides them below. */
 @theme {
   --color-background: #09090b;
   --color-surface: #111114;
@@ -97,6 +90,31 @@ button:disabled {
   *::after {
     transition-duration: 0ms !important;
   }
+}
+
+/* Console (/app and /login): graphite surfaces, hairline edges, colour only where it carries meaning.
+   Scoped, so the landing page keeps the tokens above. */
+:root:has(.console) {
+  --color-background: #0a0b0d;
+  --color-surface: #101114;
+  --color-surface-elevated: #181a1e;
+  --color-border: rgb(255 255 255 / 0.08);
+  --color-foreground: #f2f3f5;
+  --color-muted: #a3a8b1;
+  --color-subtle: #858b95;
+  --color-accent: #7aa7ff;
+  --color-success: #5fd0a0;
+  --color-warning: #e8bd6a;
+  --color-danger: #ff7a76;
+  --color-selection: rgb(122 167 255 / 0.3);
+  --text-label: 0.75rem;
+  --text-label--line-height: 1.125rem;
+  --text-data: 0.875rem;
+  --text-data--line-height: 1.4375rem;
+  --text-title: 0.9375rem;
+  --text-title--line-height: 1.5rem;
+  --text-head: 1.625rem;
+  --text-head--line-height: 2.125rem;
 }
 
 /* Overview ledger: a new decision's mark fades in when the poll brings it; nothing else on the page moves. */

@@ -3,8 +3,9 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import { api, fmtDate, fmtDuration, fmtTime, money, moneyWhole, usePoll } from "@/lib/api";
+import { signalLabel } from "@/lib/labels";
 import { ApprovalPanel, ApprovalRow, type Approval } from "./approval-panel";
-import { Badge, Button, Card, ErrorNote, Lead, Loading, PageHeader, Status } from "./ui";
+import { Badge, Button, Card, Empty, ErrorNote, Lead, Loading, PageHeader, ResponseTrack, Stat, Stats, Status, Tabs, type TrackState, type TrackStep } from "./ui";
 
 type Finding = { status: string; findings: string[]; evidenceRefs: string[]; missingEvidence: string[]; limitations: string[] };
 type Report = {
@@ -36,22 +37,16 @@ type Outcome = { firstBadAt: string | null; detectedAt: string; containedAt: str
 /** What RogueLens has done on this incident so far, as figures. Each appears only once its data exists. */
 function OutcomeFigures({ o }: { o: Outcome }) {
   const ms = (a: string, b: string) => new Date(b).getTime() - new Date(a).getTime();
-  const items: { figure: string; words: string }[] = [];
+  const items: { figure: string; words: string; tone?: "danger" | "success" }[] = [];
   if (o.firstBadAt) items.push({ figure: fmtDuration(ms(o.firstBadAt, o.detectedAt)), words: "from the first bad refund to the incident" });
   if (o.containedAt) items.push({ figure: fmtDuration(ms(o.detectedAt, o.containedAt)), words: "from the incident to the freeze, your approval included" });
-  if (o.refundedInErrorCents) items.push({ figure: moneyWhole(o.refundedInErrorCents), words: "refunded in error before the freeze" });
-  if (o.containedAt) items.push({ figure: o.blockedAttempts ? moneyWhole(o.blockedCents) : "0", words: o.blockedAttempts ? `stopped: ${o.blockedAttempts} ${o.blockedAttempts === 1 ? "refund" : "refunds"} refused since the freeze` : "refunds attempted since the freeze" });
+  if (o.refundedInErrorCents) items.push({ figure: moneyWhole(o.refundedInErrorCents), words: "refunded in error before the freeze", tone: "danger" });
+  if (o.containedAt) items.push({ figure: o.blockedAttempts ? moneyWhole(o.blockedCents) : "0", words: o.blockedAttempts ? `stopped: ${o.blockedAttempts} ${o.blockedAttempts === 1 ? "refund" : "refunds"} refused since the freeze` : "refunds attempted since the freeze", tone: o.blockedAttempts ? "success" : undefined });
   if (!items.length) return null;
   return (
-    <dl className="-mt-4 mb-10 grid max-w-4xl grid-cols-2 gap-x-10 gap-y-5 md:grid-cols-4" aria-label="Outcome so far">
-      {items.map((i) => (
-        // dt (the words) comes first for screen readers; flex-col-reverse puts the figure on top visually.
-        <div key={i.words} className="flex min-w-0 flex-col-reverse gap-1">
-          <dt className="text-label text-muted text-pretty">{i.words}</dt>
-          <dd className="text-title font-medium tabular-nums text-foreground">{i.figure}</dd>
-        </div>
-      ))}
-    </dl>
+    <Stats label="Outcome so far">
+      {items.map((i) => <Stat key={i.words} label={i.words} value={i.figure} tone={i.tone} />)}
+    </Stats>
   );
 }
 
@@ -63,17 +58,15 @@ const STAGE_WORDS: Record<string, string> = {
   AWAITING_APPROVAL: "it is waiting for your approval", CONTAINING: "it is applying the approved freeze",
 };
 
-function TraceItem({ state, title, meta, children }: { state: "done" | "active" | "waiting" | "todo" | "failed"; title: string; meta?: ReactNode; children?: ReactNode }) {
-  const dot = { done: "border-muted bg-muted", active: "border-accent bg-accent animate-pulse motion-reduce:animate-none", waiting: "border-accent bg-background", todo: "border-border bg-background", failed: "border-danger bg-danger" }[state];
+function TraceItem({ state, title, meta, children }: { state: TrackState; title: string; meta?: ReactNode; children?: ReactNode }) {
+  const dot = { done: "border-success bg-success", active: "border-accent bg-accent motion-safe:animate-pulse", waiting: "border-accent bg-surface", todo: "border-border bg-surface", failed: "border-danger bg-danger" }[state];
   return (
-    <li className="relative pb-7 pl-7 last:pb-0">
-      <span className="absolute top-[7px] bottom-0 left-[5px] w-px bg-border" aria-hidden />
-      <span className={`absolute top-[3px] left-0 size-[11px] rounded-full border-2 ${dot}`} aria-hidden />
-      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        <h3 className={`text-sm font-medium ${state === "todo" ? "text-subtle" : "text-foreground"}`}>{title}</h3>
-        {meta && <span className="text-label text-subtle">{meta}</span>}
-      </div>
-      {children && <div className="mt-2.5">{children}</div>}
+    <li className="relative pb-8 pl-8 last:pb-0">
+      <span className="absolute top-[9px] bottom-0 left-[6px] w-px bg-border" aria-hidden />
+      <span className={`absolute top-1 left-0 size-[13px] rounded-full border-2 ${dot}`} aria-hidden />
+      <h3 className={`text-data font-semibold ${state === "todo" ? "text-subtle" : "text-foreground"}`}>{title}</h3>
+      {meta && <p className="text-label text-muted">{meta}</p>}
+      {children && <div className="mt-3">{children}</div>}
     </li>
   );
 }
@@ -95,25 +88,28 @@ function span(start: number | null, end: number | null, now: number) {
   return end != null ? `took ${fmtDuration(end - start)}` : `${fmtDuration(now - start)} so far`;
 }
 
+/** One specialist's answer, full width so findings read as sentences. */
 function SpecialistCard({ step, now }: { step: Step; now: number }) {
   const out = step.outputJson;
   const took = span(t(step.startedAt), t(step.completedAt), now);
   return (
-    <div className="min-w-0 py-1 md:border-l md:border-border md:pl-4 md:first:border-l-0 md:first:pl-0">
-      <div className="flex items-center justify-between gap-2">
-        <span className="text-xs font-medium text-foreground">{ROLE[step.specialistRole]}</span>
-        <Status value={step.status} />
+    <Card title={ROLE[step.specialistRole]} action={<Status value={step.status} />}>
+      <div className="px-6 py-4">
+        <p className="text-label text-muted">{ROLE_Q[step.specialistRole]}{step.attemptCount > 1 && `, retried (${step.attemptCount} attempts)`}{took && <span className="tabular-nums">, {took}</span>}</p>
+        {!out ? <p className="mt-3 text-data text-muted">Still working.</p> : (
+          <ul className="mt-3 flex flex-col gap-2.5 text-data text-foreground">
+            {out.findings.slice(0, 5).map((f) => f.startsWith("Added prompt line")
+              ? <li key={f} className="rounded-lg border border-danger/40 bg-danger/10 px-4 py-3 font-mono text-label leading-relaxed break-words">{f}</li>
+              : <li key={f} className="flex gap-3 text-pretty"><span className="mt-2 size-1.5 shrink-0 rounded-full bg-subtle" aria-hidden />{f}</li>)}
+            {out.missingEvidence.map((m) => <li key={m} className="text-warning">Missing: {m}</li>)}
+          </ul>
+        )}
       </div>
-      <p className="mt-0.5 text-label text-subtle">{ROLE_Q[step.specialistRole]}{step.attemptCount > 1 && `, retried (${step.attemptCount} attempts)`}{took && <span className="tabular-nums">, {took}</span>}</p>
-      {out && (
-        <ul className="mt-2.5 flex flex-col gap-1.5 text-xs text-muted">
-          {out.findings.slice(0, 5).map((f) => <li key={f} className={`text-pretty ${f.startsWith("Added prompt line") ? "border-l-2 border-danger pl-2 font-mono text-label text-foreground" : ""}`}>{f}</li>)}
-          {out.missingEvidence.map((m) => <li key={m} className="text-muted">Missing: {m}</li>)}
-        </ul>
-      )}
-    </div>
+    </Card>
   );
 }
+
+type TabId = "summary" | "evidence" | "timeline" | "replay" | "controls";
 
 export function IncidentView() {
   const { id } = useParams<{ id: string }>();
@@ -121,6 +117,7 @@ export function IncidentView() {
   const router = useRouter();
   const [busy, setBusy] = useState<string | null>(null);
   const [actionError, setActionError] = useState<Error | null>(null);
+  const [picked, setPicked] = useState<TabId | null>(null);
   const running = data?.incident.investigations[0]?.status === "RUNNING";
   const now = useNow(running);
   if (!data) return error ? <ErrorNote error={error} /> : <Loading />;
@@ -166,9 +163,9 @@ export function IncidentView() {
   const investigateButton = (label: string) => <Button variant="primary" onClick={investigate} busy={busy === "investigate"}>{label}</Button>;
   // One sentence for where the incident stands, and the single next step, most urgent first.
   const lead: { text: string; action?: ReactNode } = resolved
-    ? { text: `Resolved. ${who} was rolled back${frozen.length ? ` and ${frozen.map((f) => f.toolName).join(", ")} is still frozen` : " and refunds are allowed again"}.` }
+    ? { text: `Resolved. ${who} was rolled back${frozen.length ? ` and ${frozen.map((f) => f.toolName).join(", ")} is still frozen` : " and refunds are allowed again"}.`, action: frozen.length ? unfreezeButtons("primary") : undefined }
     : pending.length
-      ? { text: "The investigation is paused on your approval below. Nothing changes until you decide." }
+      ? { text: "The investigation is paused on your approval. Nothing changes until you decide." }
       : !inv
         ? { text: `${wrong ? `${who} made ${wrong} ${wrong === 1 ? "refund" : "refunds"} the policy forbids` : `${who} is behaving unlike its baseline`}. Investigate to find the cause and contain it.`, action: investigateButton("Investigate") }
         : inv.status === "FAILED"
@@ -186,169 +183,235 @@ export function IncidentView() {
   const specEnd = stepsDone ? Math.max(...inv!.steps.map((st) => t(st.completedAt)!)) : null;
   const reasonEnd = t(containment?.createdAt) ?? (inv?.currentStage === "DONE" ? t(inv.completedAt) : null);
   const withTime = (time: string | null, text: string) => (time ? `${time}, ${text}` : text);
-  const stepState = (i: number): "done" | "active" | "waiting" | "todo" | "failed" =>
+  const stepState = (i: number): TrackState =>
     !inv ? "todo" : inv.status === "FAILED" && stageIdx === i ? "failed" : stageIdx > i || inv.currentStage === "DONE" ? "done" : stageIdx === i ? (i === 2 ? "waiting" : "active") : "todo";
+
+  const investigated = resolved || !!containment || inv?.currentStage === "DONE";
+  const contained = resolved || frozen.length > 0 || containment?.status === "EXECUTED";
+  const asking = containment?.status === "PENDING";
+  const track: TrackStep[] = [
+    { label: "Detected", state: "done", note: fmtTime(incident.createdAt) },
+    { label: "Investigated", state: investigated ? "done" : !inv ? "waiting" : inv.status === "FAILED" ? "failed" : "active", note: inv ? timing(t(inv.startedAt), reasonEnd) : resolved ? undefined : "not started" },
+    {
+      label: "Your approval",
+      state: contained ? "done" : asking ? "waiting" : containment?.status === "REJECTED" ? "failed" : "todo",
+      note: containment?.decidedAt ? fmtTime(containment.decidedAt) : asking ? "waiting for you" : undefined,
+    },
+    { label: "Frozen", state: contained ? "done" : "todo", note: frozen.length ? frozen.map((f) => f.toolName).join(", ") : undefined },
+    { label: "Rolled back", state: rolledBack || resolved ? "done" : contained ? "waiting" : "todo", note: rolledBack ? `to ${previous?.label ?? "previous version"}` : undefined },
+  ];
+
+  // While the investigation runs the timeline shows it happening; afterwards the answer comes first.
+  const tab: TabId = picked ?? (running ? "timeline" : "summary");
+  const tabs: { id: TabId; label: string }[] = [
+    { id: "summary", label: "Summary" },
+    { id: "evidence", label: "Evidence" },
+    { id: "timeline", label: "Timeline" },
+    ...(live ? [{ id: "replay" as const, label: incident.replayCases.length ? `Replay (${incident.replayCases.length})` : "Replay" }] : []),
+    { id: "controls", label: "Controls" },
+  ];
+
+  const signals = (
+    <ul className="flex flex-col gap-3">
+      {incident.diagnosisJson?.signals.map((s) => (
+        <li key={s.signal} className="text-data">
+          <span className="font-semibold text-foreground">{signalLabel(s.signal)}</span> <span className="font-mono text-label text-subtle">{s.signal}</span>
+          <p className="text-muted text-pretty">{s.detail}</p>
+        </li>
+      ))}
+    </ul>
+  );
 
   return (
     <>
       <PageHeader
-        crumbs={<Link href="/app/incidents" className="hover:text-foreground">Incidents</Link>}
+        crumbs={<><Link href="/app/incidents" className="hover:text-foreground">Incidents</Link> / {incident.agent.name}</>}
         title={`${incident.agent.name} ${resolved ? "issued" : "is issuing"} refunds the policy forbids`}
         meta={<>
           <Status value={incident.status} />
           <Status value={incident.severity} />
-          <span className="font-mono">{incident.triggerSignal}</span>
           <span>Opened {fmtDate(incident.createdAt)}</span>
-          {suspect && <><span>Suspect <span className="font-mono text-foreground">{suspect.versionLabel}</span></span></>}
+          {suspect && <span>Suspect version <span className="font-semibold text-foreground">{suspect.versionLabel}</span></span>}
         </>}
-        actions={live && <>
-          <Button onClick={replay} busy={busy === "replay"} disabled={replayRunning} title={replayRunning ? "A replay is still running; open it below." : undefined}>
+        actions={live && (
+          <Button onClick={replay} busy={busy === "replay"} disabled={replayRunning} title={replayRunning ? "A replay is still running; open it from the Replay tab." : undefined}>
             {replayRunning ? "Replay running…" : "Replay a wrong decision"}
           </Button>
-        </>}
+        )}
       />
       <ErrorNote error={actionError} />
-      <Lead actions={lead.action}>{lead.text}</Lead>
-      <OutcomeFigures o={outcome} />
 
-      <div className="grid gap-x-12 gap-y-8 lg:grid-cols-[minmax(0,1fr)_320px]">
-        <div className="flex flex-col gap-8">
-          {pending.map((a) => <ApprovalPanel key={a.id} approval={a} versionLabel={labelFor(a)} onDecided={reload} />)}
+      <div className="mb-10 flex flex-col gap-6">
+        <ResponseTrack steps={track} />
+        {pending.length
+          ? pending.map((a) => <ApprovalPanel key={a.id} approval={a} versionLabel={labelFor(a)} onDecided={reload} />)
+          : <Lead className="!mb-0" actions={lead.action}>{lead.text}</Lead>}
+        <OutcomeFigures o={outcome} />
+      </div>
 
-          {report && (
-            <Card title={<span className="flex items-center gap-2">Incident report <Status value={report.status} /></span>} action={<span className="text-label text-subtle">{inv?.errorCode === "MODEL_FALLBACK" ? "built from specialist evidence (model unavailable)" : "written by the investigator, checked against the schema"}</span>}>
-              <div className="px-4 py-4">
-                <p className="text-title leading-relaxed text-foreground text-pretty">{report.summary}</p>
-                <div className="mt-5 grid gap-5 md:grid-cols-2">
-                  <div>
-                    <h4 className="mb-2 text-xs text-subtle">Likely cause</h4>
-                    {report.hypotheses.slice(0, 2).map((h) => (
-                      <div key={h.statement} className="mb-3">
-                        <p className="text-sm text-foreground text-pretty">{h.statement}</p>
-                        <div className="mt-1.5 flex items-center gap-2">
-                          <div className="h-1 w-24 overflow-hidden rounded-full bg-border"><div className="h-full bg-muted" style={{ width: `${h.confidence * 100}%` }} /></div>
-                          <span className="text-label text-muted tabular-nums">{Math.round(h.confidence * 100)}% evidential support</span>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                  <div>
-                    <h4 className="mb-2 text-xs text-subtle">What to do</h4>
-                    <ul className="flex flex-col gap-2 text-sm">
-                      <li className="flex gap-2">{frozen.length ? <Badge>Done</Badge> : <Badge tone="accent">Needs you</Badge>}<span className="text-muted">Freeze issue_refund so no more bad refunds go out.</span></li>
-                      <li className="flex gap-2"><Badge>Next</Badge><span className="text-muted">Roll the agent back to {previous?.label ?? "the previous version"} and fix the prompt line.</span></li>
-                      <li className="flex gap-2"><Badge>Next</Badge><span className="text-muted">Review the {blast?.affectedOrderIds.length ?? "affected"} refunded order(s) with finance.</span></li>
-                    </ul>
-                  </div>
-                </div>
-                {report.facts.length > 0 && (
-                  <details className="mt-4 border-t border-border pt-3">
-                    <summary className="cursor-pointer text-xs text-muted hover:text-foreground">Facts ({report.facts.length}) and missing evidence ({report.missingEvidence.length})</summary>
-                    <ul className="mt-2 flex flex-col gap-1 text-xs text-muted">
-                      {report.facts.map((f) => <li key={f.statement}>• {f.statement}</li>)}
-                      {report.missingEvidence.map((m) => <li key={m} className="text-muted">• Missing: {m}</li>)}
-                    </ul>
-                  </details>
-                )}
-              </div>
+      <Tabs label="Incident details" tabs={tabs} active={tab} onChange={setPicked} />
+
+      <div role="tabpanel" className="flex flex-col gap-6">
+        {tab === "summary" && (report ? (
+          <>
+            <Card title={<span className="flex items-center gap-3">Incident report <Status value={report.status} /></span>} action={<span className="text-label text-muted">{inv?.errorCode === "MODEL_FALLBACK" ? "Built from specialist evidence (model unavailable)" : "Written by the investigator, checked against the schema"}</span>}>
+              <p className="max-w-3xl px-6 py-5 text-title leading-relaxed text-foreground text-pretty">{report.summary}</p>
             </Card>
-          )}
-
-          <Card title="Investigation trace" action={inv && <span className="flex items-center gap-2 text-label text-subtle">started {fmtTime(inv.startedAt)} <Status value={inv.status} /></span>}>
-            <ol className="px-5 py-5">
-              <TraceItem state="done" title="Drift detected" meta={fmtTime(incident.createdAt)}>
-                <ul className="flex flex-col gap-1 text-xs text-muted">
-                  {incident.diagnosisJson?.signals.map((s) => <li key={s.signal}><span className="font-mono text-foreground">{s.signal}</span>: {s.detail}</li>)}
+            <div className="grid gap-6 lg:grid-cols-2">
+              <Card title="Likely cause">
+                <ul className="flex flex-col gap-5 px-6 py-5">
+                  {report.hypotheses.slice(0, 2).map((h) => (
+                    <li key={h.statement}>
+                      <p className="text-data text-foreground text-pretty">{h.statement}</p>
+                      <div className="mt-2 flex items-center gap-3">
+                        <div className="h-2 w-32 overflow-hidden rounded-full bg-border"><div className="h-full rounded-full bg-accent" style={{ width: `${h.confidence * 100}%` }} /></div>
+                        <span className="text-label text-muted tabular-nums">{Math.round(h.confidence * 100)}% evidential support</span>
+                      </div>
+                    </li>
+                  ))}
                 </ul>
-                {incident.confidenceNote && <p className="mt-1.5 text-label text-subtle">{incident.confidenceNote}</p>}
-              </TraceItem>
+              </Card>
+              <Card title="What to do">
+                <ul className="flex flex-col gap-4 px-6 py-5 text-data">
+                  <li className="flex items-start gap-3">{contained ? <Badge tone="success">Done</Badge> : <Badge tone="accent">Needs you</Badge>}<span>Freeze issue_refund so no more bad refunds go out.</span></li>
+                  <li className="flex items-start gap-3">{rolledBack || resolved ? <Badge tone="success">Done</Badge> : <Badge>Next</Badge>}<span>Roll the agent back to {previous?.label ?? "the previous version"} and fix the prompt line.</span></li>
+                  <li className="flex items-start gap-3"><Badge>Next</Badge><span>Review the {blast?.affectedOrderIds.length ?? "affected"} refunded order(s) with finance.</span></li>
+                </ul>
+              </Card>
+            </div>
+          </>
+        ) : (
+          <Card title="What RogueLens noticed">
+            <div className="px-6 py-5">
+              {signals}
+              {incident.confidenceNote && <p className="mt-4 text-label text-subtle">{incident.confidenceNote}</p>}
+            </div>
+          </Card>
+        ))}
+
+        {tab === "summary" && blast && (
+          <Card title="Who was affected">
+            <div className="px-6 py-5">
+              <p className="text-data text-foreground text-pretty">
+                {blast.confirmedIncorrectCount} of {blast.totalExposedCount} runs on {suspect?.versionLabel} were wrong, refunding <span className="font-semibold tabular-nums">{money(blast.exclusionsJson.refundedIncorrectCents ?? 0)}</span> in error.
+              </p>
+              <p className="mt-1 text-label text-muted tabular-nums">{blast.unknownOutcomeCount} with no outcome yet, {blast.exclusionsJson.otherConfigVersionRuns ?? 0} runs on other versions excluded.</p>
+              {blast.affectedOrderIds.length > 0 && (
+                <ul aria-label="Affected orders" className="mt-4 flex flex-wrap gap-2">
+                  {blast.affectedOrderIds.map((o) => <li key={o} className="rounded-md bg-surface-elevated px-2.5 py-1 font-mono text-label text-muted">{o}</li>)}
+                </ul>
+              )}
+            </div>
+          </Card>
+        )}
+
+        {tab === "summary" && report && report.facts.length > 0 && (
+          <details className="rounded-xl border border-border bg-surface px-6 py-4">
+            <summary className="cursor-pointer text-data font-medium text-foreground">Facts ({report.facts.length}) and missing evidence ({report.missingEvidence.length})</summary>
+            <ul className="mt-3 flex list-disc flex-col gap-1.5 pl-5 text-data text-muted">
+              {report.facts.map((f) => <li key={f.statement}>{f.statement}</li>)}
+              {report.missingEvidence.map((m) => <li key={m}>Missing: {m}</li>)}
+            </ul>
+          </details>
+        )}
+
+        {tab === "evidence" && (
+          inv && inv.steps.length ? inv.steps.map((s) => <SpecialistCard key={s.id} step={s} now={now} />) : (
+            <Card><Empty title="No evidence collected yet">{live ? "Investigate to send three specialists through the agent’s history, its configuration and the affected orders." : "This is a recorded incident; its response is on the Timeline tab."}</Empty></Card>
+          )
+        )}
+
+        {tab === "timeline" && (
+          <Card title="Investigation timeline" action={inv && <span className="flex items-center gap-3 text-label text-muted">Started {fmtTime(inv.startedAt)} <Status value={inv.status} /></span>}>
+            <ol className="px-6 py-6">
+              <TraceItem state="done" title="Drift detected" meta={fmtTime(incident.createdAt)}>{signals}</TraceItem>
 
               {!live && !inv ? (
-                <TraceItem state="done" title="Contained and rolled back (recorded history)" meta="synthetic record; this agent has no live runs">
-                  <div className="-mx-4 divide-y divide-border">{[...incident.approvals].reverse().map((a) => <ApprovalRow key={a.id} approval={a} versionLabel={labelFor(a)} />)}</div>
+                <TraceItem state="done" title="Contained and rolled back (recorded history)" meta="Synthetic record; this agent has no live runs">
+                  <div className="divide-y divide-border rounded-lg bg-surface-elevated">{[...incident.approvals].reverse().map((a) => <ApprovalRow key={a.id} approval={a} versionLabel={labelFor(a)} />)}</div>
                 </TraceItem>
               ) : <>
-              <TraceItem state={stepState(0)} title="Three specialists gather evidence in parallel" meta={inv ? withTime(timing(t(inv.startedAt), specEnd), "read-only, each retried once; a failure is reported as missing evidence") : "starts when you investigate"}>
-                {inv && <div className="grid gap-4 md:grid-cols-3">{inv.steps.map((s) => <SpecialistCard key={s.id} step={s} now={now} />)}</div>}
+              <TraceItem state={stepState(0)} title="Three specialists gather evidence in parallel" meta={inv ? withTime(timing(t(inv.startedAt), specEnd), "read-only, each retried once; a failure is reported as missing evidence") : "Starts when you investigate"}>
+                {inv && (
+                  <ul className="flex flex-col gap-2">
+                    {inv.steps.map((s) => (
+                      <li key={s.id} className="flex flex-wrap items-center gap-3 rounded-lg bg-surface-elevated px-4 py-2.5 text-data">
+                        <span className="font-medium">{ROLE[s.specialistRole]}</span>
+                        <span className="text-label text-muted tabular-nums">{span(t(s.startedAt), t(s.completedAt), now)}</span>
+                        <span className="ml-auto"><Status value={s.status} /></span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
               </TraceItem>
 
               <TraceItem state={stepState(1)} title="Investigator weighs the evidence" meta={withTime(specEnd != null ? timing(specEnd, reasonEnd) : null, "gpt-oss-120b on TrueForge")}>
                 {inv && stageIdx >= 1 && (
-                  <div className="text-xs text-muted">
+                  <div className="text-data text-muted">
                     {memory.length > 0 && (
                       <p className="mb-1.5">Recalled {memory.length} past incident{memory.length > 1 ? "s" : ""}: <span className="text-foreground">“{memory[0].rootCauseSummary}”</span></p>
                     )}
-                    {inv.trueforgeSessionId ? <p className="font-mono text-label text-subtle">session {inv.trueforgeSessionId.slice(0, 18)}…</p> : inv.errorCode === "MODEL_FALLBACK" ? <p className="text-muted">Model unavailable. RogueLens finished from the specialists’ evidence instead.</p> : null}
+                    {inv.trueforgeSessionId ? <p className="font-mono text-label text-subtle">session {inv.trueforgeSessionId.slice(0, 18)}…</p> : inv.errorCode === "MODEL_FALLBACK" ? <p>Model unavailable. RogueLens finished from the specialists’ evidence instead.</p> : null}
                   </div>
                 )}
               </TraceItem>
 
               <TraceItem state={stepState(2)} title="Paused for human approval" meta={withTime(containment ? timing(t(containment.createdAt), t(containment.decidedAt)) : null, "TrueForge Tool Approval")}>
-                {containment && <ApprovalRow approval={containment} />}
+                {containment && <div className="rounded-lg bg-surface-elevated"><ApprovalRow approval={containment} /></div>}
               </TraceItem>
 
               <TraceItem state={frozen.length ? "done" : stepState(3)} title="Containment applied" meta={frozen.length ? withTime(containment?.decidedAt && containment.executedAt ? `applied in ${fmtDuration(t(containment.executedAt)! - t(containment.decidedAt)!)}` : null, "the guard enforces it on every call") : undefined}>
-                {frozen.length > 0 && <p className="text-xs text-muted"><span className="font-mono text-danger">{frozen.map((f) => f.toolName).join(", ")}</span> set to BLOCK (control v{frozen[0].version}). The agent still runs; its refunds are refused.</p>}
+                {frozen.length > 0 && <p className="text-data text-muted"><span className="font-mono text-danger">{frozen.map((f) => f.toolName).join(", ")}</span> set to BLOCK (control v{frozen[0].version}). The agent still runs; its refunds are refused.</p>}
               </TraceItem>
 
               <TraceItem state={inv?.currentStage === "DONE" ? "done" : "todo"} title="Report ready" meta={inv?.completedAt ? fmtTime(inv.completedAt) : undefined} />
               </>}
             </ol>
           </Card>
+        )}
 
-          {live && <Card title="Counterfactual replay">
-            <p className="px-4 pt-3 text-xs text-muted text-pretty">
+        {tab === "replay" && live && (
+          <Card title="Counterfactual replay">
+            <p className="max-w-3xl px-6 py-5 text-data text-muted text-pretty">
               Re-runs the latest wrong decision on its frozen inputs, once under {previous?.label ?? "the previous version"} and once under {suspect?.versionLabel ?? "the suspect"}, three times each.
               Only read tools exist in the replay, answered from the snapshot, so nothing is refunded.
             </p>
             {incident.replayCases.length > 0 ? (
-              <ul className="mt-2 divide-y divide-border border-t border-border">
+              <ul className="divide-y divide-border border-t border-border">
                 {incident.replayCases.map((r) => (
                   <li key={r.id}>
-                    <Link href={`/app/replays/${r.id}`} className="flex items-center gap-3 px-4 py-2.5 text-xs hover:bg-surface-elevated">
+                    <Link href={`/app/replays/${r.id}`} className="flex flex-wrap items-center gap-3 px-6 py-4 text-data hover:bg-surface-elevated">
                       {r.resultClass ? <Status value={r.resultClass} /> : <Status value="RUNNING" />}
-                      <span className="truncate text-muted">{r.interventionSummary}</span>
-                      <span className="ml-auto shrink-0 text-subtle">{fmtTime(r.createdAt)}</span>
+                      <span className="min-w-0 flex-1 basis-60">{r.interventionSummary}</span>
+                      <span className="text-label text-subtle">{fmtTime(r.createdAt)}</span>
                     </Link>
                   </li>
                 ))}
               </ul>
-            ) : <div className="h-3" />}
-          </Card>}
-        </div>
-
-        <aside className="flex flex-col gap-8">
-          <Card title="Blast radius">
-            {blast ? (
-              <div className="px-4 py-3 text-xs text-muted">
-                <p className="text-sm text-foreground text-pretty">
-                  {blast.confirmedIncorrectCount} of {blast.totalExposedCount} runs on {suspect?.versionLabel} were wrong, refunding <span className="tabular-nums">{money(blast.exclusionsJson.refundedIncorrectCents ?? 0)}</span> in error.
-                </p>
-                <div className="mt-3 flex justify-between"><span>No outcome yet</span><span className="tabular-nums">{blast.unknownOutcomeCount}</span></div>
-                <div className="mt-1 flex justify-between"><span>Other versions excluded</span><span className="tabular-nums">{blast.exclusionsJson.otherConfigVersionRuns ?? 0}</span></div>
-                {blast.affectedOrderIds.length > 0 && <p className="mt-2 font-mono text-label text-subtle">{blast.affectedOrderIds.join(", ")}</p>}
-              </div>
-            ) : <p className="px-4 py-4 text-xs text-muted">Computed by the impact analyst during the investigation.</p>}
+            ) : <p className="border-t border-border px-6 py-4 text-data text-subtle">No replays yet. Use “Replay a wrong decision” at the top of the page.</p>}
           </Card>
+        )}
 
-          <Card title="Tool controls">
-            <ul className="divide-y divide-border">
-              {controls.map((c) => (
-                <li key={c.toolName} className="flex items-center justify-between px-4 py-2.5 text-xs">
-                  <span className="font-mono">{c.toolName}</span>
-                  <span className="flex items-center gap-2"><span className="font-mono text-label text-subtle">v{c.version}</span><Status value={c.state} /></span>
-                </li>
-              ))}
-            </ul>
-            <p className="border-t border-border px-4 py-2.5 text-label text-subtle">Rollback and unfreeze change the live agent, so each needs an operator’s approval first.</p>
-          </Card>
-
-          {live && incident.approvals.length > 0 && (
-            <Card title="Approvals on this incident">
-              <div className="divide-y divide-border">{incident.approvals.map((a) => <ApprovalRow key={a.id} approval={a} versionLabel={labelFor(a)} />)}</div>
+        {tab === "controls" && (
+          <>
+            <Card title="Tool controls">
+              <ul className="divide-y divide-border">
+                {controls.map((c) => (
+                  <li key={c.toolName} className="flex items-center justify-between gap-3 px-6 py-4 text-data">
+                    <span className="font-mono">{c.toolName}</span>
+                    <span className="flex items-center gap-3"><span className="text-label text-subtle">control v{c.version}</span><Status value={c.state} /></span>
+                  </li>
+                ))}
+              </ul>
+              <p className="border-t border-border px-6 py-3 text-label text-muted">Rollback and unfreeze change the live agent, so each needs an operator’s approval first.</p>
             </Card>
-          )}
-        </aside>
+            {incident.approvals.length > 0 && (
+              <Card title="Approvals on this incident">
+                <div className="divide-y divide-border">{incident.approvals.map((a) => <ApprovalRow key={a.id} approval={a} versionLabel={labelFor(a)} />)}</div>
+              </Card>
+            )}
+          </>
+        )}
       </div>
     </>
   );

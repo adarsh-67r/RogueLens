@@ -84,17 +84,16 @@ The TrueForge SDK is imported only inside `packages/trueforge-adapter`.
   cookie). Dynamic pages are a server `page.tsx` wrapping a client view in `<Suspense>` that reads `useParams()`. Design tokens from architecture.md §2.4 are in
   `app/globals.css`. Next 16 differs from older versions; read `apps/web/node_modules/next/dist/docs/`
   before using unfamiliar APIs.
-  **Console design system** (restyled 2026-12-09; keep new screens consistent with it): no cards, sections are a hairline and a
-  sentence-case heading (`Card` in `components/console/ui.tsx` renders exactly that). Every page opens with `Lead`, one large
-  status sentence worked out from data the page already loads, plus at most one primary action (the overview's state machine
-  and the incident page's `lead` are the models). Colour: red only for harm (a forbidden refund, a frozen tool, a failure, high
-  severity); blue only for "a person or the agent is on it now" (open, pending, running) and the current step; every other
-  state is muted text. `Badge`/`Status` are coloured words, not pills. Buttons: `Button`/`buttonClass`/`ConfirmButton` only
-  (destructive actions confirm inline, never `window.confirm`). `DecisionLedger` (overview) is the one chart: a mark per
-  decision, grey within policy, red a forbidden refund. Amounts use `money()` in `lib/api.ts`, which formats rupees because
-  every fixture order is INR. Below 768px the sidebar is replaced by a scrolling nav row in `shell.tsx`. Taste-skill
-  (`.agents/skills/design-taste-frontend`) is installed but targets marketing sites; use only its edge, copy, contrast, tap-size
-  and reduced-motion rules for the console.
+  **Console design system** (redesigned 2026-12-10; keep new screens consistent with it): minimal dark, every page answers
+  "where are we, and what do I do?". Tokens are overridden under `.console` in `globals.css` (the landing page keeps its own).
+  Primitives in `components/console/ui.tsx`: `PageHeader`, `Lead` (one status sentence, worked out from data the page already
+  loads, with the next action), `Stats`/`Stat` (one band of figures), `Card` (rounded panel), `Tabs`, `ResponseTrack`
+  (Detected, Investigated, Your approval, Frozen, Rolled back) and `MiniTrack`, `Status`/`Badge` (coloured icon plus words,
+  never colour alone), `Button`/`buttonClass`/`ConfirmButton` (primary is white; destructive actions confirm inline, never
+  `window.confirm`). Colour only carries meaning: red harm, blue needs you or running, amber waiting, green contained or
+  healthy. Enum codes become words through `lib/labels.ts`. Icons are `lucide-react`; no component kit. Amounts use
+  `money()`/`moneyWhole()` in `lib/api.ts` (rupees, every fixture order is INR). Below 768px the sidebar becomes a scrolling
+  nav row in `shell.tsx`.
 - `apps/api`: Fastify 5 + `fastify-type-provider-zod`. `buildServer()` in `src/server.ts` emits the §8.1
   error envelope. Routes: `GET /api/health` and `/api/auth/{login,logout,me}` (scrypt passwords, HttpOnly
   cookie, only `sha256(token)` stored). `requireAuth` preHandler in `src/plugins/require-auth.ts`.

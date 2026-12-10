@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { appendAudit, approvalPayloadHash, executeApprovedQuarantine, resetDemo, scopeKey, type Prisma } from "@rogue-agent/db";
+import { appendAudit, approvalPayloadHash, executeApprovedQuarantine, resetDemo, type Prisma } from "@rogue-agent/db";
 import { createReplayCase, runReplayTrials } from "@rogue-agent/replay";
 import { AppError } from "@rogue-agent/shared";
 import { createTrueForgeAdapter, type TrueForgeAdapter } from "@rogue-agent/trueforge-adapter";
@@ -132,7 +132,7 @@ export async function actionRoutes(instance: FastifyInstance, opts: { trueforge?
         workspaceId: operator.workspaceId, actorType: "OPERATOR", actorId: operator.id, action: approved ? "APPROVAL_APPROVED" : "APPROVAL_REJECTED",
         resourceType: "ApprovalRequest", resourceId: approval.id, after: { status: decided.status, rationale: req.body.rationale }, evidenceRefs: [`incident:${approval.incidentId}`],
       });
-      if (!approved) await db.incident.update({ where: { id: approval.incidentId }, data: { status: "OPEN" } });
+      if (!approved) await settleIncident(db, approval.incidentId);
 
       const runtime = (approval.payloadJson as { runtime?: Runtime }).runtime;
       if (runtime) {
@@ -146,6 +146,12 @@ export async function actionRoutes(instance: FastifyInstance, opts: { trueforge?
     },
   );
 
+  /** Takes an incident out of AWAITING_APPROVAL. One already resolved by a rollback stays resolved. */
+  async function settleIncident(client: Prisma.TransactionClient, id: string) {
+    const { resolvedAt } = await client.incident.findUniqueOrThrow({ where: { id } });
+    await client.incident.update({ where: { id }, data: { status: resolvedAt ? "RESOLVED" : "OPEN" } });
+  }
+
   /** Approved actions with no paused agent turn behind them (operator-proposed, or investigator fallback). */
   async function applyDirect(approvalId: string, actorId: string) {
     const a = await db.approvalRequest.findUniqueOrThrow({ where: { id: approvalId } });
@@ -157,10 +163,11 @@ export async function actionRoutes(instance: FastifyInstance, opts: { trueforge?
     return db.$transaction(async (tx: Prisma.TransactionClient) => {
       if (a.actionType === "RESTORE_TOOL") {
         const updated = await tx.quarantineState.updateMany({
-          where: { scopeKey: scopeKey(a.workspaceId, a.agentId, a.toolName!), version: a.expectedControlVersion },
+          where: { workspaceId: a.workspaceId, agentId: a.agentId, toolName: a.toolName!, version: a.expectedControlVersion },
           data: { state: "ALLOW", version: { increment: 1 }, approvedByOperatorId: actorId, reason: a.decisionRationale, effectiveAt: new Date() },
         });
         if (!updated.count) throw new AppError("CONTROL_VERSION_CONFLICT", "Control state changed after approval; request a fresh approval.");
+        await settleIncident(tx, a.incidentId);
       } else {
         const target = (a.payloadJson as { targetConfigVersionId: string }).targetConfigVersionId;
         await tx.agentConfiguration.update({ where: { agentId: a.agentId }, data: { activeConfigVersionId: target } });

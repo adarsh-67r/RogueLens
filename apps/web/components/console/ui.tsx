@@ -1,43 +1,49 @@
 "use client";
+import { Check, CircleAlert, CircleCheck, Circle, CircleDot, Clock, X } from "lucide-react";
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
+import { statusLabel } from "@/lib/labels";
 
-type Tone = "neutral" | "accent" | "success" | "warning" | "danger";
-// Two signals across the console, as on the overview: red for harm (a forbidden refund, a frozen tool, a failure),
-// blue for "a person or the agent is on it now". Every other state is plain muted text.
-const TONES: Record<Tone, string> = {
-  neutral: "text-muted",
-  accent: "text-accent",
-  success: "text-muted",
-  warning: "text-muted",
-  danger: "text-danger",
+export type Tone = "neutral" | "accent" | "success" | "warning" | "danger";
+// Red is harm, blue needs a person or is running now, amber is waiting, green is contained or healthy.
+// Each tone has its own icon, so no state is told apart by colour alone.
+const TONES: Record<Tone, { color: string; icon: typeof Circle }> = {
+  neutral: { color: "text-subtle", icon: Circle },
+  accent: { color: "text-accent", icon: CircleDot },
+  success: { color: "text-success", icon: CircleCheck },
+  warning: { color: "text-warning", icon: Clock },
+  danger: { color: "text-danger", icon: CircleAlert },
 };
 
-/** A short state or tag in the body face: coloured words, no pill. */
 export function Badge({ tone = "neutral", children }: { tone?: Tone; children: ReactNode }) {
-  return <span className={`inline-flex items-center font-sans text-label font-medium whitespace-nowrap ${TONES[tone]}`}>{children}</span>;
+  const Icon = TONES[tone].icon;
+  return (
+    <span className="inline-flex items-center gap-1.5 font-sans text-label font-medium whitespace-nowrap text-foreground">
+      <Icon className={`size-3.5 shrink-0 ${TONES[tone].color}`} aria-hidden />
+      {children}
+    </span>
+  );
 }
 
 const STATUS_TONE: Record<string, Tone> = {
   BLOCK: "danger", FAILED: "danger", HIGH: "danger", SUPPORTED_DIFFERENCE: "danger", CONFIRMED_INCORRECT: "danger",
   OPEN: "accent", INVESTIGATING: "accent", AWAITING_APPROVAL: "accent", PENDING: "accent", REQUIRE_APPROVAL: "accent", RUNNING: "accent",
+  MEDIUM: "warning", EXPIRED: "warning", PARTIAL: "warning", INCONCLUSIVE: "warning",
+  ALLOW: "success", CONTAINED: "success", RESOLVED: "success", EXECUTED: "success", APPROVED: "success", SUCCEEDED: "success", COMPLETE: "success", CONFIRMED_CORRECT: "success",
 };
 
-/** A backend enum as words ("REFUND_APPROVED" reads "Refund approved"); colour only encodes what the API returned. */
+/** A backend enum as a chip with words; the tone only encodes what the API returned. */
 export function Status({ value }: { value: string | null | undefined }) {
   if (!value) return <Badge>None</Badge>;
-  const words = value.replaceAll("_", " ").toLowerCase();
-  return <Badge tone={STATUS_TONE[value] ?? "neutral"}>{words[0].toUpperCase() + words.slice(1)}</Badge>;
+  return <Badge tone={STATUS_TONE[value] ?? "neutral"}>{statusLabel(value)}</Badge>;
 }
 
+/** A panel. Children bring their own padding (px-6), so tables and lists can run edge to edge. */
 export function Card({ title, action, children, className = "" }: { title?: ReactNode; action?: ReactNode; children: ReactNode; className?: string }) {
   return (
-    // No box: a hairline and a heading, like the overview. The -mx-4 lets rows keep their px-4 hover area while their
-    // text lines up with the page title.
-    // Every rule inside a section, its top rule included, runs the full 16px bleed, so all rules share one width.
-    <section className={`-mx-4 border-t border-border pb-1 ${className}`}>
+    <section className={`min-w-0 overflow-hidden rounded-2xl border border-border bg-surface ${className}`}>
       {(title || action) && (
-        <header className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 px-4 pt-3 pb-1">
+        <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-6 pt-5 pb-2">
           <h2 className="text-title font-medium text-foreground">{title}</h2>
           {action}
         </header>
@@ -47,14 +53,88 @@ export function Card({ title, action, children, className = "" }: { title?: Reac
   );
 }
 
+/** Figures in one band, divided by hairlines (the 1px gap shows the border colour through). */
+export function Stats({ children, label }: { children: ReactNode; label?: string }) {
+  return <dl aria-label={label} className="grid grid-cols-2 gap-px overflow-hidden rounded-2xl border border-border bg-border lg:flex lg:[&>div]:flex-1">{children}</dl>;
+}
+
+/** One figure and what it counts. */
+export function Stat({ label, value, tone = "neutral" }: { label: ReactNode; value: ReactNode; tone?: "neutral" | "danger" | "success" | "accent" }) {
+  const color = { neutral: "text-foreground", danger: "text-danger", success: "text-success", accent: "text-accent" }[tone];
+  return (
+    // dt (the words) comes first for screen readers; flex-col-reverse puts the figure on top visually.
+    <div className="flex min-w-0 flex-col-reverse justify-end gap-1.5 bg-surface px-6 py-5">
+      <dt className="text-label text-muted text-pretty">{label}</dt>
+      <dd className={`text-head font-medium tracking-tight tabular-nums ${color}`}>{value}</dd>
+    </div>
+  );
+}
+
+export type TrackState = "done" | "active" | "waiting" | "todo" | "failed";
+export type TrackStep = { label: string; state: TrackState; note?: ReactNode };
+const DOT: Record<TrackState, string> = {
+  done: "border border-border bg-surface-elevated text-success",
+  active: "bg-accent text-background",
+  waiting: "border border-accent text-accent ring-4 ring-accent/15",
+  todo: "border border-border text-subtle",
+  failed: "border border-danger text-danger",
+};
+const STATE_WORDS: Record<TrackState, string> = { done: "done", active: "in progress", waiting: "waiting for you", todo: "not started", failed: "failed" };
+
+/** The response in its real order: where this incident is, what is behind it and what is still ahead. */
+export function ResponseTrack({ steps }: { steps: TrackStep[] }) {
+  return (
+    <ol aria-label="Response progress" className="flex flex-col gap-4 py-2 sm:flex-row sm:gap-0">
+      {steps.map((s, i) => (
+        <li key={s.label} aria-current={s.state === "active" || s.state === "waiting" ? "step" : undefined} className="flex min-w-0 gap-3 sm:flex-1 sm:flex-col sm:gap-2.5 sm:last:flex-none">
+          <div className="flex items-center">
+            <span className={`grid size-6 shrink-0 place-items-center rounded-full text-label font-medium ${DOT[s.state]} ${s.state === "active" ? "motion-safe:animate-pulse" : ""}`} aria-hidden>
+              {s.state === "done" ? <Check className="size-3.5" /> : s.state === "failed" ? <X className="size-3.5" /> : i + 1}
+            </span>
+            {i < steps.length - 1 && <span className={`mx-3 h-px flex-1 max-sm:hidden ${s.state === "done" ? "bg-success/35" : "bg-border"}`} aria-hidden />}
+          </div>
+          <div className="min-w-0 sm:pr-3">
+            <div className={`text-data font-medium ${s.state === "todo" ? "text-subtle" : "text-foreground"}`}>{s.label}<span className="sr-only">, {STATE_WORDS[s.state]}</span></div>
+            {s.note && <div className="text-label text-muted tabular-nums">{s.note}</div>}
+          </div>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+const REACHED: Record<string, number> = { OPEN: 1, INVESTIGATING: 1, AWAITING_APPROVAL: 2, CONTAINED: 4, RESOLVED: 5 };
+/** The track in miniature for lists, from the incident's status alone. */
+export function MiniTrack({ status }: { status: string }) {
+  const done = REACHED[status] ?? 0;
+  return (
+    <span className="inline-flex gap-1" role="img" aria-label={`${done} of 5 response steps done`}>
+      {[0, 1, 2, 3, 4].map((i) => <span key={i} className={`h-1 w-4 rounded-full ${i < done ? "bg-success" : i === done && status !== "DISMISSED" ? "bg-accent" : "bg-border"}`} />)}
+    </span>
+  );
+}
+
+export function Tabs<T extends string>({ label, tabs, active, onChange }: { label: string; tabs: { id: T; label: ReactNode }[]; active: T; onChange: (id: T) => void }) {
+  return (
+    <div role="tablist" aria-label={label} className="mb-6 flex gap-6 overflow-x-auto border-b border-border">
+      {tabs.map((t) => (
+        <button key={t.id} type="button" role="tab" aria-selected={t.id === active} onClick={() => onChange(t.id)}
+          className={`min-h-11 shrink-0 border-b px-0.5 text-data font-medium transition-colors ${t.id === active ? "border-foreground text-foreground" : "border-transparent text-muted hover:text-foreground"}`}>
+          {t.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 /** `crumbs` is a breadcrumb trail back up the console; `meta` items sit in a row, spaced, never joined by dots. */
 export function PageHeader({ crumbs, title, meta, actions }: { crumbs?: ReactNode; title: ReactNode; meta?: ReactNode; actions?: ReactNode }) {
   return (
-    <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
+    <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
       <div className="min-w-0">
-        {crumbs && <nav aria-label="Breadcrumb" className="mb-1.5 text-label text-subtle">{crumbs}</nav>}
-        <h1 className="text-head font-semibold text-balance">{title}</h1>
-        {meta && <div className="mt-2 flex flex-wrap items-center gap-x-5 gap-y-1.5 text-label text-muted">{meta}</div>}
+        {crumbs && <nav aria-label="Breadcrumb" className="mb-2 text-label text-muted">{crumbs}</nav>}
+        <h1 className="text-head font-medium tracking-[-0.02em] text-balance">{title}</h1>
+        {meta && <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-2 text-data text-muted">{meta}</div>}
       </div>
       {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
     </div>
@@ -64,21 +144,21 @@ export function PageHeader({ crumbs, title, meta, actions }: { crumbs?: ReactNod
 type Variant = "primary" | "secondary" | "danger" | "ghost";
 const VARIANTS: Record<Variant, string> = {
   primary: "bg-foreground text-background hover:bg-foreground/85",
-  secondary: "border border-border text-foreground hover:border-subtle hover:bg-surface-elevated",
+  secondary: "border border-border text-foreground hover:bg-surface-elevated",
   danger: "bg-danger text-background hover:bg-danger/85",
   ghost: "text-muted hover:bg-surface-elevated hover:text-foreground",
 };
 
 /** Shared with links that look like buttons, so a navigation link and an action never drift apart. */
 export const buttonClass = (variant: Variant = "secondary") =>
-  `inline-flex min-h-8 items-center gap-2 rounded-md px-3 py-1.5 text-data font-medium transition-colors active:translate-y-px disabled:cursor-not-allowed disabled:opacity-45 disabled:active:translate-y-0 ${VARIANTS[variant]}`;
+  `inline-flex min-h-9 items-center justify-center gap-2 rounded-lg px-3.5 py-1.5 text-data font-medium max-md:min-h-11 transition-colors active:translate-y-px disabled:cursor-not-allowed disabled:opacity-45 disabled:active:translate-y-0 ${VARIANTS[variant]}`;
 
 export function Button({
   children, onClick, variant = "secondary", disabled, type = "button", busy, title,
 }: { children: ReactNode; onClick?: () => void; variant?: Variant; disabled?: boolean; type?: "button" | "submit"; busy?: boolean; title?: string }) {
   return (
     <button type={type} onClick={onClick} disabled={disabled || busy} aria-busy={busy || undefined} title={title} className={buttonClass(variant)}>
-      {busy && <span className="size-3 animate-spin rounded-full border-2 border-current border-t-transparent motion-reduce:animate-none" aria-hidden />}
+      {busy && <span className="size-3.5 animate-spin rounded-full border-2 border-current border-t-transparent motion-reduce:animate-none" aria-hidden />}
       {children}
     </button>
   );
@@ -94,9 +174,9 @@ export function ConfirmButton({
   const [armed, setArmed] = useState(false);
   if (!armed) return <Button variant={variant} onClick={() => setArmed(true)} busy={busy} disabled={disabled}>{children}</Button>;
   return (
-    <span role="group" aria-label={warning} className="inline-flex flex-wrap items-center gap-2">
-      <span className="max-w-xs text-label text-danger text-pretty">{warning}</span>
-      <Button variant="danger" onClick={() => { setArmed(false); onConfirm(); }}>{confirmLabel}</Button>
+    <span role="group" aria-label={confirmLabel} className="flex flex-wrap items-center gap-2">
+      <span className="text-label text-muted">{warning}</span>
+      <Button variant="danger" onClick={() => { setArmed(false); onConfirm(); }} busy={busy}>{confirmLabel}</Button>
       <Button variant="ghost" onClick={() => setArmed(false)}>Cancel</Button>
     </span>
   );
@@ -104,9 +184,9 @@ export function ConfirmButton({
 
 export function Empty({ title, children }: { title: string; children?: ReactNode }) {
   return (
-    <div className="px-4 py-6">
-      <p className="text-sm text-foreground">{title}</p>
-      {children && <div className="mt-1 max-w-md text-xs text-muted text-pretty">{children}</div>}
+    <div className="px-6 py-10 text-center">
+      <p className="text-title font-medium text-foreground">{title}</p>
+      {children && <div className="mx-auto mt-1 max-w-md text-data text-muted text-pretty">{children}</div>}
     </div>
   );
 }
@@ -114,38 +194,37 @@ export function Empty({ title, children }: { title: string; children?: ReactNode
 export function ErrorNote({ error }: { error: Error | null }) {
   if (!error) return null;
   return (
-    <div role="alert" className="mb-4 rounded-md bg-danger/12 px-3 py-2 text-data text-danger">
+    <div role="alert" className="mb-6 flex items-center gap-2.5 rounded-lg border border-danger/40 bg-danger/10 px-4 py-3 text-data text-danger">
+      <CircleAlert className="size-4 shrink-0" aria-hidden />
       {error.message}
     </div>
   );
 }
 
 export function Loading({ label = "Loading" }: { label?: string }) {
-  // The shape of every console page: a status sentence, then a hairline section of rows.
+  // The shape of every console page: a heading, a status panel, then a content panel.
   return (
-    <div role="status" className="max-w-3xl py-2 motion-safe:animate-pulse">
+    <div role="status" className="motion-safe:animate-pulse">
       <span className="sr-only">{label}…</span>
-      <div aria-hidden="true">
-        <div className="h-7 w-4/5 rounded bg-surface-elevated" />
-        <div className="mt-3 h-7 w-2/5 rounded bg-surface-elevated" />
-        <div className="mt-10 space-y-5 border-t border-border pt-8">
-          {["w-full", "w-11/12", "w-3/4", "w-5/6"].map((w) => <div key={w} className={"h-4 rounded bg-surface-elevated " + w} />)}
-        </div>
+      <div aria-hidden="true" className="space-y-6">
+        <div className="h-8 w-2/5 rounded-lg bg-surface-elevated" />
+        <div className="h-24 rounded-xl bg-surface" />
+        <div className="h-64 rounded-xl bg-surface" />
       </div>
     </div>
   );
 }
 
 export function Ref({ href, children }: { href: string; children: ReactNode }) {
-  return <Link href={href} className="font-mono text-label text-foreground underline-offset-2 hover:underline">{children}</Link>;
+  return <Link href={href} className="font-mono text-label text-foreground underline underline-offset-2 hover:text-accent">{children}</Link>;
 }
 
-/** The page's one-sentence answer to "what is going on here?", with at most one primary action. Same on every console page. */
+/** The page's one-sentence answer to "what is going on here?", with the next action beside it. Same on every page. */
 export function Lead({ children, actions, className = "" }: { children: ReactNode; actions?: ReactNode; className?: string }) {
   return (
-    <section aria-label="Current status" className={`mb-10 max-w-3xl ${className}`}>
-      <p className="text-head font-medium text-pretty" aria-live="polite">{children}</p>
-      {actions && <div className="mt-5 flex flex-wrap items-center gap-2">{actions}</div>}
+    <section aria-label="Current status" className={`mb-10 flex flex-wrap items-center gap-x-8 gap-y-4 py-1 ${className}`}>
+      <p className="max-w-2xl min-w-0 flex-1 basis-80 text-[1.1875rem] leading-8 text-foreground text-pretty" aria-live="polite">{children}</p>
+      {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
     </section>
   );
 }

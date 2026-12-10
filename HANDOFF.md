@@ -88,7 +88,12 @@ hides run/replay controls. Always look agents up by slug, never "first agent".
 - `docs/demo-script.md` (predates the fleet and scoreboard).
 
 ## Left to do, in order
-Done 2026-12-10 (uncommitted): the whole plan. Overview names the blocked amount once frozen, page titles, loading
+Console redesigned 2026-12-10 (uncommitted): new layout and visual system on every console page and login, landing
+untouched. Design rules are in `AGENTS.md`; new files: `apps/web/lib/labels.ts`. Live run passed through rollback and
+unfreeze. Fixed: unfreeze returned 409 (wrong control lookup in `routes/actions.ts`) and reopened resolved incidents;
+`pnpm test` 93/93. That run's investigator report fell back (PARTIAL), and TrueForge crashed once under Groq 429s.
+
+Done 2026-12-10 (committed in 8b52cf5): the whole plan. Overview names the blocked amount once frozen, page titles, loading
 skeleton, landing button to `/app`, demo script updated. **Live rehearsal passed** (6 v1 → v2 → 8 v2 → approval ~25 s →
 freeze → complete report → 4 more cases, ₹9,897 blocked). Fixed from it: incident headline counted all decisions
 instead of bad refunds; the `(n) Approval needed` tab prefix vanished on navigation; mobile fleet table hid the state.

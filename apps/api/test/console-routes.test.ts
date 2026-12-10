@@ -125,4 +125,25 @@ describe.skipIf(!hasDb)("settings and replay routes", () => {
     expect(res.statusCode).toBe(422);
     expect(res.json().error.code).toBe("EVIDENCE_MISSING");
   });
+
+  it.each([
+    ["APPROVE", "ALLOW"],
+    ["REJECT", "BLOCK"],
+  ])("an unfreeze after rollback, on %s, leaves the tool %s and the incident resolved", async (decision, state) => {
+    const agent = await prisma.agent.findFirstOrThrow({ where: { slug: "refund-agent" } });
+    const where = { workspaceId: agent.workspaceId, agentId: agent.id, toolName: "issue_refund" };
+    await prisma.quarantineState.updateMany({ where, data: { state: "BLOCK" } });
+    const incident = await prisma.incident.create({
+      data: { workspaceId: agent.workspaceId, agentId: agent.id, triggerSignal: "POLICY_INELIGIBLE_REFUND", severity: "HIGH", windowStart: new Date(), windowEnd: new Date(), sampleSize: 1, dedupeKey: `unfreeze-${decision}`, status: "RESOLVED", resolvedAt: new Date() },
+    });
+
+    const asked = await app.inject({ method: "POST", url: `/api/incidents/${incident.id}/approvals`, headers: { cookie }, payload: { actionType: "RESTORE_TOOL", toolName: "issue_refund", reason: "Fix is in place." } });
+    expect(asked.statusCode).toBe(201);
+    const { approval } = asked.json();
+    const res = await app.inject({ method: "POST", url: `/api/approvals/${approval.id}/decision`, headers: { cookie }, payload: { decision, rationale: "checked", expectedControlVersion: approval.expectedControlVersion } });
+
+    expect(res.statusCode).toBe(200);
+    expect((await prisma.quarantineState.findFirstOrThrow({ where })).state).toBe(state);
+    expect((await prisma.incident.findUniqueOrThrow({ where: { id: incident.id } })).status).toBe("RESOLVED");
+  });
 });

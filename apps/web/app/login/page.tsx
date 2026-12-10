@@ -6,14 +6,14 @@ export const metadata: Metadata = { title: "Sign in · RogueLens" };
 
 export default function LoginPage() {
   return (
-    <main className="grid min-h-dvh place-items-center px-6">
+    <main className="console grid min-h-dvh place-items-center px-6">
       <div className="w-full max-w-sm">
-        <Link href="/" className="mb-8 inline-block text-sm font-semibold">
+        <Link href="/" className="mb-8 inline-block text-title font-medium">
           RogueLens
         </Link>
-        <div className="rounded-lg border border-border bg-surface p-6">
-          <h1 className="text-lg font-semibold tracking-tight">Operator sign in</h1>
-          <p className="mt-1 mb-6 text-xs text-muted text-pretty">
+        <div className="rounded-2xl border border-border bg-surface p-8">
+          <h1 className="text-head font-medium tracking-tight">Operator sign in</h1>
+          <p className="mt-2 mb-6 text-data text-muted text-pretty">
             Approvals are tied to the operator who signs in. Every freeze, unfreeze and rollback is recorded under your name.
           </p>
           <LoginForm demoEmail="operator@demo.roguelens.local" />

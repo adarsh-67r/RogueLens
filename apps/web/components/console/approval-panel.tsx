@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { api, fmtTime, short } from "@/lib/api";
+import { ShieldCheck } from "lucide-react";
 import { Button, Status } from "./ui";
 
 export type Approval = {
@@ -60,49 +61,50 @@ export function ApprovalPanel({ approval, versionLabel, onDecided }: { approval:
   };
 
   return (
-    <div className="border-l-2 border-accent pl-5">
-      <div className="flex items-center gap-2 pt-1 text-xs">
+    <section aria-label="Approval request" className="overflow-hidden rounded-2xl border border-accent/50 bg-surface">
+      <div className="flex flex-wrap items-center gap-2.5 border-b border-border px-6 py-3 text-data">
+        <ShieldCheck className="size-5 text-accent" aria-hidden />
         <span className="font-medium text-accent">Waiting for your approval</span>
         <span className={`ml-auto tabular-nums ${expired ? "text-danger" : "text-muted"}`}>{expired ? "Expired" : `Expires in ${countdown}`}</span>
       </div>
-      <div className="py-3">
-        <p className="text-base font-medium text-foreground text-balance">{ACTION_TEXT[approval.actionType]?.(approval, versionLabel) ?? approval.actionType}</p>
-        {approval.payloadJson.reason && <p className="mt-1.5 text-sm text-muted text-pretty">“{approval.payloadJson.reason}” <span className="text-subtle">({approval.requestedBy})</span></p>}
+      <div className="px-6 py-5">
+        <p className="text-[1.1875rem] leading-8 font-medium text-foreground text-balance">{ACTION_TEXT[approval.actionType]?.(approval, versionLabel) ?? approval.actionType}</p>
+        {approval.payloadJson.reason && <p className="mt-2 max-w-3xl text-data text-muted text-pretty">“{approval.payloadJson.reason}” <span className="text-subtle">({approval.requestedBy})</span></p>}
         {viaRuntime && (
-          <p className="mt-3 text-xs text-muted text-pretty">
+          <p className="mt-2 max-w-3xl text-data text-muted text-pretty">
             The investigator’s TrueForge turn is paused on this tool call. Approving lets the call run; rejecting means it never runs.
           </p>
         )}
-        <dl className="mt-4 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 border-t border-border pt-3 text-label">
-          <dt className="text-subtle">Scope</dt><dd className="truncate font-mono text-foreground">{scope}</dd>
-          <dt className="text-subtle">Target</dt><dd className="font-mono text-foreground">{approval.targetState === "BLOCK" || approval.targetState === "ALLOW" ? approval.targetState : versionLabel ?? short(approval.targetState)}</dd>
-          <dt className="text-subtle">Payload</dt><dd className="truncate font-mono text-muted">sha256:{approval.payloadHash.slice(0, 16)}…</dd>
-          <dt className="text-subtle">Control version</dt><dd className="text-muted">expects v{approval.expectedControlVersion}</dd>
-        </dl>
-        <label className="mt-4 block text-xs text-muted">
-          Your reason (required, recorded in the audit log)
+        <label className="mt-5 block max-w-2xl text-data font-medium text-foreground">
+          Your reason <span className="font-normal text-muted">(required, recorded in the audit log)</span>
           <textarea value={rationale} onChange={(e) => setRationale(e.target.value)} rows={2}
             placeholder="e.g. Evidence shows v2 skips the policy check for GOLD customers."
-            className="mt-1.5 w-full resize-none rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground outline-none placeholder:text-subtle focus:border-accent" />
+            className="mt-2 w-full resize-none rounded-lg border border-border bg-background px-3 py-2.5 text-data font-normal text-foreground outline-none placeholder:text-subtle focus:border-accent" />
         </label>
-        {error && <p role="alert" className="mt-2 text-xs text-danger">{error}</p>}
-        <div className="mt-3 flex gap-2">
+        {error && <p role="alert" className="mt-2 text-data text-danger">{error}</p>}
+        <div className="mt-4 flex flex-wrap gap-3">
           <Button variant="primary" onClick={() => decide("APPROVE")} busy={busy === "APPROVE"} disabled={!!busy || expired}>
             {APPROVE_LABEL[approval.actionType]?.(approval, versionLabel) ?? "Approve"}
           </Button>
           <Button onClick={() => decide("REJECT")} busy={busy === "REJECT"} disabled={!!busy || expired}>Reject, change nothing</Button>
         </div>
       </div>
-    </div>
+      <dl className="flex flex-wrap gap-x-8 gap-y-1 border-t border-border px-6 py-3 text-label">
+        <div className="flex gap-2"><dt className="text-subtle">Scope</dt><dd className="font-mono text-muted">{scope}</dd></div>
+        <div className="flex gap-2"><dt className="text-subtle">Target</dt><dd className="font-mono text-muted">{approval.targetState === "BLOCK" || approval.targetState === "ALLOW" ? approval.targetState : versionLabel ?? short(approval.targetState)}</dd></div>
+        <div className="flex gap-2"><dt className="text-subtle">Payload</dt><dd className="font-mono text-muted">sha256:{approval.payloadHash.slice(0, 16)}…</dd></div>
+        <div className="flex gap-2"><dt className="text-subtle">Control version</dt><dd className="text-muted">expects v{approval.expectedControlVersion}</dd></div>
+      </dl>
+    </section>
   );
 }
 
 export function ApprovalRow({ approval, versionLabel }: { approval: Approval; versionLabel?: string }) {
   return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3 text-xs">
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 px-6 py-4 text-data">
+      <span className="min-w-0 flex-1 basis-64 font-medium text-foreground">{ACTION_TEXT[approval.actionType]?.(approval, versionLabel) ?? approval.actionType}</span>
       <Status value={approval.status} />
-      <span className="min-w-0 flex-1 text-foreground">{ACTION_TEXT[approval.actionType]?.(approval, versionLabel) ?? approval.actionType}</span>
-      <span className="basis-full text-subtle">requested {fmtTime(approval.createdAt)} by {approval.requestedBy}</span>
+      <span className="basis-full text-label text-subtle">Requested {fmtTime(approval.createdAt)} by {approval.requestedBy}</span>
       {approval.decisionRationale && <p className="w-full text-muted">“{approval.decisionRationale}”{approval.failureReason && <span className="block text-danger">{approval.failureReason}</span>}</p>}
     </div>
   );
