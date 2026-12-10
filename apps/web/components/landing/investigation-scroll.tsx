@@ -1,7 +1,30 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { freezeScope, stages, traceLines, type TraceTone } from "./trace-script";
+import { Container } from "./container";
+import { ui } from "./ui";
+
+type TraceTone = "info" | "ok" | "bad" | "warn" | "cause";
+
+const freezeScope = "refund-agent: refund tool";
+
+const stages = [
+  { title: "Detect", body: "An unusual pattern of refund activity is detected." },
+  { title: "Investigate", body: "Trace the agent's actions and gather the relevant evidence." },
+  { title: "Find the cause", body: "A recent prompt configuration change explains the behavior." },
+  { title: "Contain", body: "Review and approve a narrowly scoped containment action." },
+  { title: "Resolve", body: "Review the impact, restore a known-good configuration, and verify the fix." },
+];
+
+const traceLines: { tag: string; time: string; text: string; tone: TraceTone; stage: number }[] = [
+  { tag: "ALERT", time: "08:14:02", text: "Refund rate exceeds expected threshold", tone: "warn", stage: 0 },
+  { tag: "TRACE", time: "08:14:08", text: "refund-agent issued 37 refunds", tone: "info", stage: 1 },
+  { tag: "CHECK", time: "08:14:13", text: "Requests linked to prompt cfg_v2", tone: "info", stage: 1 },
+  { tag: "CAUSE", time: "08:14:19", text: "cfg_v2 removed the eligibility check", tone: "cause", stage: 2 },
+  { tag: "SCOPE", time: "08:14:24", text: "Containment limited to the refund tool", tone: "info", stage: 3 },
+  { tag: "REVIEW", time: "08:14:30", text: "Human approval required before action", tone: "warn", stage: 3 },
+  { tag: "VERIFY", time: "08:16:05", text: "Known-good config cfg_v1 identified", tone: "ok", stage: 4 },
+];
 
 const toneClass: Record<TraceTone, string> = {
   info: "text-muted",
@@ -45,21 +68,21 @@ export function InvestigationScroll() {
   }, []);
 
   return (
-    <section ref={sectionRef} id="investigation" aria-labelledby="investigation-title" className="relative h-[420svh]">
-      <div className="sticky top-14 flex h-[calc(100dvh-3.5rem)] flex-col justify-center gap-6 md:gap-10 overflow-hidden px-6 py-10">
-        <div className="mx-auto w-full max-w-[1072px]">
+    <section ref={sectionRef} id="investigation" aria-labelledby="investigation-title" className="relative h-[420svh] scroll-mt-14 border-t border-border">
+      <div className="sticky top-14 flex h-[calc(100dvh-3.5rem)] flex-col justify-center gap-6 overflow-hidden py-8 md:gap-8 md:py-10">
+        <Container>
           <div className="flex items-end justify-between gap-4">
-            <h2 id="investigation-title" className="text-3xl font-medium tracking-[-0.03em] sm:text-4xl">
+            <h2 id="investigation-title" className={ui.h2}>
               One investigation, start to finish.
             </h2>
-                      </div>
+          </div>
 
           <div ref={barRef} className="relative mt-6 h-px bg-border [--p:0]">
             <div className="absolute inset-0 origin-left bg-accent" style={{ transform: "scaleX(var(--p))" }} />
           </div>
 
           <ol className="mt-5 grid grid-cols-5 gap-6 max-md:hidden">
-            {stages.map((s, i) => (
+            {stages.map((s: { title: string; body: string }, i: number) => (
               <li
                 key={s.title}
                 aria-current={i === stage ? "step" : undefined}
@@ -75,11 +98,12 @@ export function InvestigationScroll() {
             <span className="font-mono text-xs text-subtle tabular-nums">{stage + 1}/5</span>
             <p className="mt-1 font-medium">{stages[stage].title}</p>
           </div>
-          <p className="mt-3 max-w-[60ch] text-muted text-pretty max-md:text-sm">{stages[stage].body}</p>
-        </div>
+          <p className="mt-3 max-w-[60ch] text-pretty text-tint/[0.62] max-md:text-sm">{stages[stage].body}</p>
+        </Container>
 
-        <div className="mx-auto w-full max-w-[1072px] overflow-hidden rounded-lg border border-border bg-surface font-mono text-[12.5px] leading-6">
-          <div className="flex items-center justify-between border-b border-border px-4 py-2.5 text-muted">
+        <Container>
+        <div className={`overflow-hidden font-mono text-[12.5px] leading-6 ${ui.surface}`}>
+          <div className={`${ui.panelBar} px-4 py-2.5 text-muted`}>
             <span>
               <span className="text-foreground">inc_0142</span> refund-agent
             </span>
@@ -94,7 +118,7 @@ export function InvestigationScroll() {
 
           <div className="grid md:grid-cols-[1fr_22rem]">
             <ol className={`space-y-0.5 px-4 py-4 ${stage >= 3 ? "max-md:hidden" : ""}`}>
-              {traceLines.map((line, i) => (
+              {traceLines.map((line: { tag: string; time: string; text: string; tone: TraceTone; stage: number }, i) => (
                 <li
                   key={line.tag + i}
                   className={`grid grid-cols-[4.5rem_5.5rem_1fr] gap-x-3 transition duration-200 ease-out-expo max-sm:grid-cols-[5.5rem_1fr] ${
@@ -182,6 +206,7 @@ export function InvestigationScroll() {
             </div>
           </div>
         </div>
+        </Container>
       </div>
     </section>
   );
