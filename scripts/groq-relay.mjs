@@ -5,6 +5,7 @@
 // (headers, auth, streaming responses) through unchanged.
 // It also waits and retries on 429: Groq's free tier allows 8,000 tokens/minute, and one refund case
 // can use most of that, so without this every batch fails partway.
+// When Groq can't serve a request soon (its daily limit), it can send it to a fallback OpenAI-compatible provider.
 import { createServer } from "node:http";
 import { Readable } from "node:stream";
 
@@ -28,17 +29,27 @@ export function retryDelayMs(headers, text) {
   return Math.min(Math.ceil(ms) + 250, 30_000);
 }
 
+/** The daily limit: Groq says not to retry, or asks for longer than a minute. Waiting 30s at a time can't help. */
+const cannotRetrySoon = (headers) => headers.get("x-should-retry") === "false" || Number(headers.get("retry-after")) > 60;
+
+/** Off unless FALLBACK_API_KEY and FALLBACK_MODEL are both set. */
+export function fallbackConfig(env) {
+  if (!env.FALLBACK_API_KEY || !env.FALLBACK_MODEL) return null;
+  const baseUrl = (env.FALLBACK_BASE_URL || "https://integrate.api.nvidia.com/v1").replace(/\/$/, "");
+  return { baseUrl, apiKey: env.FALLBACK_API_KEY, model: env.FALLBACK_MODEL };
+}
+
 async function fetchWithRetry(url, init) {
   for (let attempt = 0; ; attempt++) {
     const res = await fetch(url, init);
-    if (res.status !== 429 || attempt >= MAX_RETRIES) return res;
+    if (res.status !== 429 || attempt >= MAX_RETRIES || cannotRetrySoon(res.headers)) return res;
     const wait = retryDelayMs(res.headers, await res.text());
     console.log(`groq relay: 429, retrying in ${wait}ms (attempt ${attempt + 1}/${MAX_RETRIES})`);
     await sleep(wait);
   }
 }
 
-export function startGroqRelay(port = 4300) {
+export function startGroqRelay(port = 4300, { upstream: groqUrl = UPSTREAM, fallback = null } = {}) {
   const server = createServer(async (req, res) => {
     try {
       const chunks = [];
@@ -48,7 +59,16 @@ export function startGroqRelay(port = 4300) {
         body = JSON.stringify(stripReasoning(JSON.parse(body.toString("utf8"))));
       }
       const headers = Object.fromEntries(Object.entries(req.headers).filter(([k]) => !HOP_HEADERS.has(k)));
-      const upstream = await fetchWithRetry(UPSTREAM + req.url, { method: req.method, headers, body });
+      let upstream = await fetchWithRetry(groqUrl + req.url, { method: req.method, headers, body });
+      if (upstream.status === 429 && fallback && typeof body === "string" && req.url.endsWith("/chat/completions")) {
+        console.log(`groq relay: Groq is rate limited, using fallback model ${fallback.model}`);
+        upstream = await fetchWithRetry(fallback.baseUrl + req.url.replace(/^\/openai\/v1/, ""), {
+          method: req.method,
+          headers: { ...headers, authorization: `Bearer ${fallback.apiKey}` }, // the Groq key never leaves for another provider
+          body: JSON.stringify({ ...JSON.parse(body), model: fallback.model }),
+        });
+        if (!upstream.ok) console.log(`groq relay: fallback answered ${upstream.status}`);
+      }
       res.writeHead(upstream.status, Object.fromEntries([...upstream.headers].filter(([k]) => !["content-encoding", "content-length", "transfer-encoding"].includes(k))));
       if (upstream.body) Readable.fromWeb(upstream.body).pipe(res);
       else res.end();
@@ -62,6 +82,6 @@ export function startGroqRelay(port = 4300) {
 }
 
 if (import.meta.url === `file:///${process.argv[1]?.replaceAll("\\", "/")}`) {
-  startGroqRelay(Number(process.env.GROQ_RELAY_PORT ?? 4300));
+  startGroqRelay(Number(process.env.GROQ_RELAY_PORT ?? 4300), { fallback: fallbackConfig(process.env) });
   console.log("groq relay on 127.0.0.1:4300");
 }

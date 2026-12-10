@@ -122,7 +122,7 @@ A working **Horizon 1 vertical slice** is implemented and verified live end-to-e
 | Unit & integration tests (84 Vitest specs) | H1 | `IMPLEMENTED` | `packages/*/test/`, `apps/*/test/` |
 | Playwright E2E, replay isolation, & prompt-injection tests | H1 | `NOT IMPLEMENTED` | `apps/web/` / `tests/` |
 | Daytona sandboxed code execution | H1/H2 | `DEFERRED` | Local sandbox unsupported on Windows |
-| MCP `SKILL.md` (`incident-triage`) | H1 | `BUILT, NOT VERIFIED` | `skills/incident-triage/`; loads only once pushed and pinned via `ROGUELENS_SKILL_REF` |
+| MCP `SKILL.md` (`incident-triage`) | H1 | `BLOCKED` | `skills/incident-triage/` is pushed, but TrueForge needs a sandbox provider (Daytona) to load any skill |
 | Evidence provenance (canonical record, verification, completeness) | H1 | `IMPLEMENTED` | `packages/db/src/evidence.ts`; migration `20261210000000_evidence_provenance` |
 | External agent telemetry / OTel / multi-framework connectors | H2 | `PLANNED` | Horizon 2 ingestion layer |
 | Non-prompt root-cause classes (tool/API/schema/stale data) | H2 | `PLANNED` | Horizon 2 specialist expansion |

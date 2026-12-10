@@ -155,6 +155,9 @@ Local stack: `pnpm trueforge` (TrueForge :8790 + Groq relay :4300, data in gitig
   separate TrueForge sessions driven by the investigation orchestrator (plan.md Phase 6 fallback).
 - **Groq relay:** TrueForge replays model reasoning as `reasoning_content`, which Groq rejects (400 on every
   multi-step turn). `scripts/groq-relay.mjs` strips that field; TrueForge's Groq provider points at it.
+- **Fallback model provider (2026-12-10):** if Groq's daily limit is hit, the relay sends chat requests to an optional
+  OpenAI-compatible provider (`FALLBACK_API_KEY`, `FALLBACK_MODEL`, `FALLBACK_BASE_URL`; NVIDIA by default). It answers with a
+  different model and records still name the Groq one, so don't trust a replay comparison made while it was in use.
 - **TrueForge SSRF guard** blocks loopback MCP URLs; `pnpm trueforge` allowlists `127.0.0.1`/`localhost` only.
 - **Tool approval (verified live):** `requireApprovalForTools` pauses the turn with `tool.approval_required`;
   approve/deny via `respondToToolApproval`. Denied tools never run. The monitored refund agent sets it to `[]`
@@ -235,7 +238,8 @@ the video; this work is only the product. Nothing below is committed; the contri
 **Decided 2026-12-10 (next engineering cycle, see `docs/gap-report.md`):**
 - **Skill:** `skills/incident-triage/SKILL.md` (triage judgment), preloaded into the investigator. TrueForge 0.188.0 fetches
   skills only from a public git repo, so it is pinned by `ROGUELENS_SKILL_REF` (a commit SHA) and is off while that is unset.
-  If registration or session creation fails, the investigation runs without it.
+  If registration or session creation fails, the investigation runs without it. **Verified 2026-12-10: it does not load.**
+  TrueForge rejects `preload` for git skills and requires a sandbox provider for any skill (Daytona on Windows).
 - **Report contract:** facts must cite evidence refs the model was shown (otherwise moved to `limitations`); `confidence`
   is optional, uncalibrated, and shown as words, never a percentage; `origin` (MODEL / RULES_FALLBACK) is set by RogueLens.
 - **Evidence provenance:** `EvidenceRecord` is append-only; `captureEvidence` freezes every cited ref before a report is

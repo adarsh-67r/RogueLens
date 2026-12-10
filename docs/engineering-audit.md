@@ -23,6 +23,16 @@ monitoring signals; reproduced each bug with a failing test before fixing it. Ch
 - **Open:** on that daily limit Groq answers `x-should-retry: false`, but `scripts/groq-relay.mjs` still retries for 3
   minutes, and TrueForge reports it as "Headers Timeout". Passing such a 429 straight through would show the real cause.
 
+## Second live run (2026-12-10, 14:39)
+
+One v2 case (`case_019`) issued the ineligible refund, an incident opened, the investigator paused for approval, the freeze
+applied, and a MODEL report came back COMPLETE with 4 facts, all citing real records; 6 of 6 cited records verified; audit
+chain linked. One request fell back to NVIDIA when Groq was rate limited. This closes finding #4 except the skill:
+
+- **Open: the `incident-triage` skill never loads.** TrueForge 0.188.0 rejects `preload` for git skills, and git skills
+  also need a sandbox provider, which on Windows means Daytona. The investigation runs without it (as designed). Don't
+  list the skill as a working capability unless Daytona is set up.
+
 ## Open findings, most severe first
 
 | # | Severity | Finding | Recommendation |
