@@ -9,12 +9,13 @@ type Thresholds = {
   escalationRateDrop?: { relativeDrop: number; absoluteDelta: number };
   policyIneligibleRefund?: { minCount: number };
   writeToolAnomaly?: { maxRetriesPerExecution: number; burstMultiplier: number; minSampleSize: number };
+  learned?: { fromVersion: string; sampleSize: number; latencyP95Ms: number | null; toolErrorRate: number };
 };
 type Settings = {
   demoMode: boolean; mcp: string; models: { agent: string; investigator: string };
   baselines: {
     id: string; windowSpec: string; minSampleSize: number; refundRateBaseline: number; escalationRateBaseline: number; isSeeded: boolean; validFrom: string;
-    thresholdsJson: Thresholds; agent: { name: string }; configVersion: { versionLabel: string };
+    thresholdsJson: Thresholds; agent: { id: string; name: string }; configVersion: { versionLabel: string };
   }[];
 };
 
@@ -28,6 +29,13 @@ export function SettingsView() {
   const health = usePoll<Health>("/api/health", 5000);
   const settings = usePoll<Settings>("/api/settings", 10000);
   const [busy, setBusy] = useState(false);
+  const [learning, setLearning] = useState<string | null>(null);
+  const [learnError, setLearnError] = useState<Error | null>(null);
+  const learn = async (agentId: string) => {
+    setLearning(agentId);
+    setLearnError(null);
+    try { await api(`/api/agents/${agentId}/baselines`, { body: {} }); await settings.reload(); } catch (err) { setLearnError(err as Error); } finally { setLearning(null); }
+  };
   const [err, setErr] = useState<Error | null>(null);
   if (!settings.data) return settings.error ? <ErrorNote error={settings.error} /> : <Loading />;
   const s = settings.data;
@@ -42,7 +50,7 @@ export function SettingsView() {
 
   return (
     <>
-      <PageHeader title="Settings" meta={<span>Read-only. Thresholds come from the seeded baseline; secrets stay on the server.</span>} />
+      <PageHeader title="Settings" meta={<span>Thresholds come from each agent&rsquo;s newest baseline, seeded or learned from its own clean runs; secrets stay on the server.</span>} />
       <ErrorNote error={err} />
       <Lead>
         {!h ? "Checking the services…" : down.length
@@ -73,11 +81,16 @@ export function SettingsView() {
       </div>
 
       <h2 className="mt-12 mb-4 text-title font-medium">When the drift detector fires</h2>
+      <p className="mb-4 max-w-3xl text-data text-muted">Each signal has its own severity. An incident opens only for MEDIUM or HIGH; two different MEDIUM signals together make it HIGH. A learned baseline refuses a version that is an incident&rsquo;s suspect.</p>
+      {learnError && <ErrorNote error={learnError} />}
       <div className="grid gap-6 lg:grid-cols-2">
-        {s.baselines.map((b) => {
+        {s.baselines.map((b, i) => {
           const t = b.thresholdsJson;
+          const inUse = s.baselines.findIndex((x) => x.agent.id === b.agent.id) === i;
           return (
-            <Card key={b.id} title={<span>{b.agent.name}, baseline from <span className="font-mono">{b.configVersion.versionLabel}</span></span>} action={<span className="text-label text-subtle">since {fmtDate(b.validFrom)}{b.isSeeded && ", seeded"}</span>}>
+            <Card key={b.id} title={<span>{b.agent.name}, baseline from <span className="font-mono">{b.configVersion.versionLabel}</span></span>} action={<span className="flex items-center gap-3 text-label text-subtle">since {fmtDate(b.validFrom)}{b.isSeeded ? ", seeded" : ", learned"}{inUse
+                ? <button type="button" className="text-foreground underline-offset-2 hover:underline disabled:opacity-50" disabled={!!learning} onClick={() => learn(b.agent.id)}>{learning === b.agent.id ? "Learning…" : "Learn from active version"}</button>
+                : <Badge>Superseded</Badge>}</span>}>
               <div className="divide-y divide-border">
                 <Row k="Baseline refund rate" v={pct(b.refundRateBaseline)} />
                 <Row k="Baseline escalation rate" v={pct(b.escalationRateBaseline)} />
@@ -85,7 +98,11 @@ export function SettingsView() {
                 {t.policyIneligibleRefund && <Row k="Refunds the policy forbids" v={`${t.policyIneligibleRefund.minCount} refund (any sample size)`} />}
                 {t.refundRateSpike && <Row k="Refund rate jumps" v={`+${pct(t.refundRateSpike.relativeLift)} and +${pct(t.refundRateSpike.absoluteDelta)} pts; HIGH at +${pct(t.refundRateSpike.highRelativeLift)}`} />}
                 {t.escalationRateDrop && <Row k="Fewer cases sent to a human" v={`−${pct(t.escalationRateDrop.relativeDrop)} and −${pct(t.escalationRateDrop.absoluteDelta)} pts`} />}
-                {t.writeToolAnomaly && <Row k="A write tool is called too often (not active yet)" v={`>${t.writeToolAnomaly.maxRetriesPerExecution} retries/run`} />}
+                <Row k="A write tool is called too often" v="3+ calls to one write tool in one run" />
+                <Row k="A tool call repeats (loop)" v="Same call 3+ times in one run, MEDIUM" />
+                <Row k="Tool errors rise" v={`+20 pts over ${pct(t.learned?.toolErrorRate ?? 0)}, 10+ calls; the freeze's refusals don't count`} />
+                <Row k="Runs slow down" v={t.learned?.latencyP95Ms ? `p95 over ${Math.round(t.learned.latencyP95Ms * 2 / 1000)} s, LOW only, never opens an incident` : "Off until a baseline is learned"} />
+                {t.learned && <Row k="Learned from" v={`${t.learned.sampleSize} decisions of ${t.learned.fromVersion}`} />}
               </div>
             </Card>
           );

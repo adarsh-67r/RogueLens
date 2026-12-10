@@ -66,6 +66,8 @@ export interface AgentSpecInput {
     requireApprovalForTools?: string[];
     preload?: boolean;
   }[];
+  /** Skills registered in TrueForge; `preload` inlines the SKILL.md into the prompt. */
+  skills?: { name: string; preload?: boolean }[];
   config?: {
     dynamicSubAgents?: { enabled?: boolean };
     memory?: { enabled?: boolean };

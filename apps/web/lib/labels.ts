@@ -20,6 +20,11 @@ const SIGNAL: Record<string, string> = {
   REFUND_RATE_SPIKE: "Refund rate jumped",
   ESCALATION_RATE_DROP: "Fewer cases sent to a human",
   WRITE_TOOL_ANOMALY: "A write tool was called too often",
+  TOOL_LOOP: "A tool call repeated in a loop",
+  TOOL_ERROR_RATE: "Tool errors rose",
+  LATENCY_SPIKE: "Runs slowed down",
+  PASSED: "Passed",
+  INTERRUPTED: "Interrupted",
 };
 export const signalLabel = (v: string) => SIGNAL[v] ?? humanize(v);
 

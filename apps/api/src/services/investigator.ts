@@ -1,7 +1,8 @@
-import { appendAudit, approvalPayloadHash, type Prisma, type PrismaClient } from "@rogue-agent/db";
+import { appendAudit, approvalPayloadHash, captureEvidence, type Prisma, type PrismaClient } from "@rogue-agent/db";
 import { extractJsonObject, InvestigationReport } from "@rogue-agent/shared";
 import {
   configureGroqProvider,
+  registerGitSkill,
   registerRemoteMcpServer,
   toResourceName,
   type TrueForgeAdapter,
@@ -10,7 +11,19 @@ import { SPECIALISTS, type SpecialistResult } from "./specialists";
 
 export const CONTROL_MCP_SERVER = "roguelens-control";
 const APPROVAL_TTL_MIN = 30;
+const STALE_INVESTIGATION_MS = 15 * 60_000; // a live investigation takes 1-5 min on Groq's free tier
 const json = (v: unknown) => v as Prisma.InputJsonValue;
+// MCP Skill: triage judgment the investigator loads into its prompt. Pinned to a commit so an edit on main can't
+// silently change how it judges incidents. If it can't be registered or loaded, the investigation runs without it.
+export const TRIAGE_SKILL = {
+  name: "incident-triage",
+  description: "How to judge wrong vs unusual agent decisions, name the cause and decide containment.",
+  url: process.env.ROGUELENS_SKILL_REPO ?? "https://github.com/adarsh-67r/RogueLens",
+  // Unset until SKILL.md is pushed and pinned: an unfetchable skill would break the investigator's turn.
+  ref: process.env.ROGUELENS_SKILL_REF,
+  path: "skills/incident-triage",
+};
+let skillReady = false;
 const investigatorModel = () => process.env.GROQ_INVESTIGATOR_MODEL_ID ?? "openai/gpt-oss-120b";
 
 /** One-time TrueForge setup for the investigator: model + the control MCP server (idempotent). */
@@ -27,6 +40,11 @@ export async function registerInvestigatorRuntime() {
     url: url.toString(),
     description: "RogueLens containment: freeze a suspect agent's tool. Every call needs human approval.",
     headers: { Authorization: `Bearer ${token}` },
+  });
+  const { ref } = TRIAGE_SKILL;
+  skillReady = !!ref && await registerGitSkill({ ...TRIAGE_SKILL, ref }).then(() => true, (err) => {
+    console.warn(`[investigator] skill ${TRIAGE_SKILL.name} not registered, running without it: ${err instanceof Error ? err.message : err}`);
+    return false;
   });
 }
 
@@ -73,10 +91,9 @@ export function fallbackReport(incidentId: string, agentId: string, f: Findings,
   const hypotheses = promptChanged && bad > 0
     ? [{
         statement: `The prompt change in ${cfg.suspect} caused refunds on policy-ineligible orders.`,
-        confidence: 0.6,
         supportingEvidenceRefs: [...f.CONFIGURATION.evidenceRefs, ...f.BEHAVIOUR.evidenceRefs.slice(0, 4)],
         contradictingEvidenceRefs: [],
-        limitations: ["Built without the investigator model; ranks correlation, not proven cause."],
+        limitations: ["Rule-based, built without the investigator model: it ranks correlation, not proven cause."],
       }]
     : [];
   return {
@@ -85,13 +102,15 @@ export function fallbackReport(incidentId: string, agentId: string, f: Findings,
     summary: hypotheses.length
       ? `${bad} refund(s) were issued on ineligible orders after ${cfg.suspect} changed the prompt. Freezing issue_refund is recommended until a human approves a fix.`
       : "Evidence does not point to a single cause.",
-    facts: [...f.BEHAVIOUR.findings, ...f.CONFIGURATION.findings, ...f.IMPACT.findings].slice(0, 12).map((statement) => ({ statement, evidenceRefs: [] })),
+    facts: [f.BEHAVIOUR, f.CONFIGURATION, f.IMPACT].flatMap((s) => (s.evidenceRefs.length ? s.findings.map((statement) => ({ statement, evidenceRefs: s.evidenceRefs.slice(0, 6) })) : [])).slice(0, 12),
     hypotheses,
     behaviourFindings: toFinding(f.BEHAVIOUR),
     configurationFindings: toFinding(f.CONFIGURATION),
     impactFindings: toFinding(f.IMPACT),
     missingEvidence: [why, ...f.BEHAVIOUR.missingEvidence, ...f.CONFIGURATION.missingEvidence, ...f.IMPACT.missingEvidence],
     replayCaseIds: [],
+    origin: "RULES_FALLBACK",
+    limitations: [...f.BEHAVIOUR.limitations, ...f.CONFIGURATION.limitations, ...f.IMPACT.limitations],
     recommendedAction: hypotheses.length
       ? { action: "QUARANTINE_TOOL", agentId, toolName: "issue_refund", reason: "Refunds are being issued without the policy check.", evidenceRefs: hypotheses[0].supportingEvidenceRefs, expiresInMinutes: APPROVAL_TTL_MIN }
       : { action: "NO_CHANGE", agentId, reason: "Not enough evidence to act.", evidenceRefs: [] },
@@ -114,7 +133,7 @@ export function investigatorPrompt(incident: { id: string; agentId: string; trig
     // Escape "<" so text inside the evidence (a release note, a prompt line) cannot close the tag and pose as instructions.
     "<evidence>", JSON.stringify(evidence, null, 1).replace(/</g, "\\u003c"), "</evidence>",
     "Steps:",
-    "1. Decide the most likely cause. Separate facts (with evidenceRefs copied from the evidence) from hypotheses (with confidence 0-1).",
+    "1. Decide the most likely cause. Facts must cite evidenceRefs copied exactly from the evidence; a claim you cannot cite is a hypothesis. Give each hypothesis a confidence 0-1: your judgement of how strongly the evidence supports it, not a probability.",
     "2. If the evidence shows the agent is issuing refunds it should not, call quarantine_tool once with toolName \"issue_refund\" and a one-sentence reason. A human must approve it; you may be denied.",
     "3. Then write ONLY one JSON object as your plain text reply (not a tool call: quarantine_tool is your only tool), no prose, with keys: incidentId, status (COMPLETE|PARTIAL|INCONCLUSIVE), summary (2-3 sentences a human can act on), facts [{statement, evidenceRefs}], hypotheses [{statement, confidence, supportingEvidenceRefs, contradictingEvidenceRefs, limitations}], missingEvidence [], recommendedAction {action: QUARANTINE_TOOL|SWITCH_CONFIG_VERSION|NO_CHANGE, agentId, toolName?, reason, evidenceRefs}, containment (what happened to your quarantine_tool call).",
     `incidentId is "${incident.id}", agentId is "${incident.agentId}".`,
@@ -125,7 +144,13 @@ export function investigatorPrompt(incident: { id: string; agentId: string; trig
 export async function startInvestigation(prisma: PrismaClient, tf: TrueForgeAdapter, incidentId: string, actorId: string) {
   const incident = await prisma.incident.findUniqueOrThrow({ where: { id: incidentId } });
   const running = await prisma.investigation.findFirst({ where: { incidentId, status: { in: ["QUEUED", "RUNNING"] } } });
-  if (running) return running;
+  // A paused approval resumes from its stored runtime; anything else this old lost its process (API restart).
+  const stale = running && running.currentStage !== "AWAITING_APPROVAL" && Date.now() - running.startedAt.getTime() > STALE_INVESTIGATION_MS;
+  if (running && !stale) return running;
+  if (running) {
+    await prisma.investigation.update({ where: { id: running.id }, data: { status: "INTERRUPTED", errorCode: "INTERRUPTED", errorMessage: "No progress for 15 minutes (the API probably restarted); a new investigation replaced it.", completedAt: new Date() } });
+    await appendAudit(prisma, { workspaceId: incident.workspaceId, actorType: "SYSTEM", actorId: "investigator", action: "INVESTIGATION_INTERRUPTED", resourceType: "Investigation", resourceId: running.id, evidenceRefs: [`incident:${incidentId}`] });
+  }
 
   const inv = await prisma.investigation.create({
     data: { workspaceId: incident.workspaceId, incidentId, status: "RUNNING", currentStage: "SPECIALISTS", tokenBudget: 16000, toolCallBudget: 6 },
@@ -153,9 +178,10 @@ async function runInvestigation(prisma: PrismaClient, tf: TrueForgeAdapter, inve
 
   await prisma.investigation.update({ where: { id: inv.id }, data: { currentStage: "REASONING" } });
   try {
-    const { sessionId } = await tf.createSession({
+    const createSession = (withSkill: boolean) => tf.createSession({
       agent: {
         spec: {
+          ...(withSkill && { skills: [{ name: TRIAGE_SKILL.name, preload: true }] }),
           instructions: "You are RogueLens, an incident-response investigator for AI agents. You never act without human approval.",
           model: `groq/${toResourceName(investigatorModel())}`,
           modelParams: { maxTokens: 6000, temperature: 0 },
@@ -163,7 +189,12 @@ async function runInvestigation(prisma: PrismaClient, tf: TrueForgeAdapter, inve
           config: { dynamicSubAgents: { enabled: false }, iterationLimit: 6 },
         },
       },
-      metadata: { investigationId: inv.id, incidentId: incident.id, agent: "investigator-agent" },
+      metadata: { investigationId: inv.id, incidentId: incident.id, agent: "investigator-agent", skill: withSkill ? TRIAGE_SKILL.name : "none" },
+    });
+    const { sessionId } = await createSession(skillReady).catch((err) => {
+      if (!skillReady) throw err;
+      console.warn(`[investigator] session with skill ${TRIAGE_SKILL.name} failed, retrying without it: ${err instanceof Error ? err.message : err}`);
+      return createSession(false);
     });
     const { turnId } = await tf.startTurn({
       sessionId,
@@ -214,23 +245,61 @@ async function consumeTurn(prisma: PrismaClient, tf: TrueForgeAdapter, investiga
     }
     if (event.eventType === "turn.done") {
       if (event.status !== "done" || !lastText) return finishWithFallback(prisma, investigationId, findings, `Investigator turn ended ${event.status ?? "without a report"}.`);
-      const parsed = InvestigationReport.safeParse(withSpecialists(extractJsonObject(lastText), incident.id, findings));
-      if (!parsed.success) return finishWithFallback(prisma, investigationId, findings, "Investigator report failed validation; built from specialist evidence.");
+      const parsed = parseModelReport(lastText, incident.id, incident.agentId, findings);
+      if (!parsed.success) {
+        // Keep what the model wrote and why it failed, so the next fallback can be diagnosed.
+        const issues = parsed.error.issues.slice(0, 5).map((i) => `${i.path.join(".") || "(root)"}: ${i.message}`).join("; ");
+        await prisma.investigation.update({ where: { id: investigationId }, data: { errorMessage: `${issues}\n---\n${lastText}`.slice(0, 4000) } });
+        return finishWithFallback(prisma, investigationId, findings, "Investigator report failed validation; built from specialist evidence.");
+      }
       return finish(prisma, investigationId, parsed.data);
     }
   }
 }
 
-/** The model writes the narrative; the specialist findings are attached from our records, not its copy. */
-function withSpecialists(raw: unknown, incidentId: string, f: Findings) {
-  if (!raw || typeof raw !== "object") return raw;
-  return {
-    replayCaseIds: [], missingEvidence: [], facts: [], hypotheses: [],
-    ...raw,
-    incidentId,
-    behaviourFindings: toFinding(f.BEHAVIOUR), configurationFindings: toFinding(f.CONFIGURATION), impactFindings: toFinding(f.IMPACT),
-    createdAt: new Date().toISOString(),
+/**
+ * Parses the model's reply. The model writes the narrative; the specialist findings are attached from our records,
+ * not its copy. Small shape slips (a string where a list belongs, "85%", lowercase enums, a missing list) are
+ * repaired so one slip doesn't throw away a good report; anything still invalid falls back.
+ */
+export function parseModelReport(text: string, incidentId: string, agentId: string, f: Findings) {
+  const raw = extractJsonObject(text);
+  if (!raw || typeof raw !== "object") return InvestigationReport.safeParse(raw);
+  const r = raw as Record<string, unknown>;
+  const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : v == null || v === "" ? [] : [v]);
+  const upper = (v: unknown) => (typeof v === "string" ? v.trim().toUpperCase() : v);
+  // Evidence the model may cite: only what it was shown. Anything else is invented or misremembered.
+  const shown = new Set([`incident:${incidentId}`, ...f.BEHAVIOUR.evidenceRefs, ...f.CONFIGURATION.evidenceRefs, ...f.IMPACT.evidenceRefs]);
+  const refs = (v: unknown) => list(v).map(String).filter((x) => shown.has(x));
+  const confidence = (v: unknown) => {
+    if (v == null || v === "") return undefined; // not rated: never invent a number
+    const n = typeof v === "string" ? parseFloat(v) : v;
+    return typeof n === "number" && n > 1 && n <= 100 ? n / 100 : n;
   };
+  const facts = list(r.facts).map((x) => (typeof x === "string" ? { statement: x } : (x as Record<string, unknown>)))
+    .map((x) => ({ ...x, statement: String(x.statement ?? ""), evidenceRefs: refs(x.evidenceRefs) }));
+  const unsupported = facts.filter((x) => !x.evidenceRefs.length);
+  const action = r.recommendedAction && typeof r.recommendedAction === "object" ? (r.recommendedAction as Record<string, unknown>) : null;
+  return InvestigationReport.safeParse({
+    ...r,
+    incidentId,
+    status: upper(r.status),
+    facts: facts.filter((x) => x.evidenceRefs.length),
+    hypotheses: list(r.hypotheses).map((x) => {
+      const h = (typeof x === "string" ? { statement: x } : x) as Record<string, unknown>;
+      return { ...h, confidence: confidence(h.confidence), supportingEvidenceRefs: refs(h.supportingEvidenceRefs), contradictingEvidenceRefs: refs(h.contradictingEvidenceRefs), limitations: list(h.limitations).map(String) };
+    }),
+    missingEvidence: list(r.missingEvidence).map(String),
+    limitations: [
+      ...list(r.limitations).map(String),
+      ...unsupported.map((x) => `Not shown as fact, it cites no evidence RogueLens holds: "${String(x.statement)}"`),
+    ],
+    replayCaseIds: [],
+    recommendedAction: action ? { ...action, action: upper(action.action), agentId, evidenceRefs: refs(action.evidenceRefs) } : undefined,
+    behaviourFindings: toFinding(f.BEHAVIOUR), configurationFindings: toFinding(f.CONFIGURATION), impactFindings: toFinding(f.IMPACT),
+    origin: "MODEL",
+    createdAt: new Date().toISOString(),
+  });
 }
 
 async function finishWithFallback(prisma: PrismaClient, investigationId: string, findings: Findings, why: string) {
@@ -247,22 +316,33 @@ async function finishWithFallback(prisma: PrismaClient, investigationId: string,
 }
 
 async function finish(prisma: PrismaClient, investigationId: string, report: InvestigationReport, errorCode?: string) {
+  const { incident } = await prisma.investigation.findUniqueOrThrow({ where: { id: investigationId }, include: { incident: true } });
+  // Provenance: freeze what the report cites, before the report becomes visible, so later changes to those records
+  // show up. Best-effort: a capture failure (e.g. migration not applied) must never fail the investigation.
+  const cited = [
+    `incident:${incident.id}`,
+    ...report.facts.flatMap((f) => f.evidenceRefs),
+    ...report.hypotheses.flatMap((h) => [...h.supportingEvidenceRefs, ...h.contradictingEvidenceRefs]),
+    ...(report.recommendedAction?.evidenceRefs ?? []),
+    ...[report.behaviourFindings, report.configurationFindings, report.impactFindings].flatMap((f) => f.evidenceRefs),
+  ];
+  const capture = await captureEvidence(prisma, incident, cited)
+    .catch((err) => { console.warn(`[investigator] evidence capture skipped: ${err instanceof Error ? err.message : err}`); return null; });
   const inv = await prisma.investigation.update({
     where: { id: investigationId },
     data: { status: report.status, reportJson: json(report), currentStage: "DONE", completedAt: new Date(), errorCode: errorCode ?? null },
-    include: { incident: true },
   });
   // Memory: this incident becomes context for the next investigation.
   await prisma.historicalIncidentMemory.upsert({
-    where: { incidentId: inv.incidentId },
+    where: { incidentId: incident.id },
     create: {
-      workspaceId: inv.workspaceId, incidentId: inv.incidentId, workflowTag: "refunds", signalTag: inv.incident.triggerSignal,
+      workspaceId: inv.workspaceId, incidentId: incident.id, workflowTag: "refunds", signalTag: incident.triggerSignal,
       suspectConfigTag: "prompt_change", summary: report.summary, rootCauseSummary: report.hypotheses[0]?.statement ?? "Undetermined",
       resolutionSummary: report.recommendedAction?.reason ?? "None", humanOutcome: "PENDING_REVIEW", evidenceRefs: report.facts.flatMap((f) => f.evidenceRefs).slice(0, 10),
     },
     update: { summary: report.summary, rootCauseSummary: report.hypotheses[0]?.statement ?? "Undetermined" },
   });
-  await appendAudit(prisma, { workspaceId: inv.workspaceId, actorType: "AGENT", actorId: "investigator-agent", action: "INVESTIGATION_COMPLETED", resourceType: "Investigation", resourceId: inv.id, after: { status: report.status, errorCode }, evidenceRefs: [`incident:${inv.incidentId}`] });
+  await appendAudit(prisma, { workspaceId: inv.workspaceId, actorType: "AGENT", actorId: "investigator-agent", action: "INVESTIGATION_COMPLETED", resourceType: "Investigation", resourceId: inv.id, after: { status: report.status, errorCode, evidenceCaptured: capture?.captured ?? null, evidenceUnresolvable: capture?.unresolvable ?? null }, evidenceRefs: [`incident:${incident.id}`] });
 }
 
 export async function createApproval(

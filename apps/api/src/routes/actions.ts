@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { appendAudit, approvalPayloadHash, executeApprovedQuarantine, resetDemo, type Prisma } from "@rogue-agent/db";
-import { createReplayCase, runReplayTrials } from "@rogue-agent/replay";
+import { createReplayCase, EXPERIMENTS, runRemediationCheck, runReplayTrials, startRemediationCheck } from "@rogue-agent/replay";
 import { AppError } from "@rogue-agent/shared";
 import { createTrueForgeAdapter, type TrueForgeAdapter } from "@rogue-agent/trueforge-adapter";
 import type { FastifyInstance } from "fastify";
@@ -8,6 +8,7 @@ import type { ZodTypeProvider } from "fastify-type-provider-zod";
 import { z } from "zod";
 import { requireAuth } from "../plugins/require-auth";
 import { createApproval, registerInvestigatorRuntime, resumeAfterDecision, startInvestigation } from "../services/investigator";
+import { learnBaseline } from "../services/baselines";
 import { registerBusinessMcp, startRefundExecution } from "../services/refund-runner";
 
 const Id = z.object({ id: z.uuid() });
@@ -33,7 +34,8 @@ export async function actionRoutes(instance: FastifyInstance, opts: { trueforge?
     const config = await db.agentConfiguration.findFirst({ where: { agentId: req.params.id, workspaceId } });
     if (!config) throw new AppError("NOT_FOUND", "Agent not found.");
     await ensureRuntime();
-    const ran = new Set((await db.execution.findMany({ where: { agentId: req.params.id, configVersionId: config.activeConfigVersionId }, select: { taskId: true } })).map((e) => e.taskId));
+    // A run that failed (e.g. model rate limit) produced no decision, so its case can be run again.
+    const ran = new Set((await db.execution.findMany({ where: { agentId: req.params.id, configVersionId: config.activeConfigVersionId, status: { notIn: ["FAILED", "CANCELLED"] } }, select: { taskId: true } })).map((e) => e.taskId));
     const truth = await db.syntheticCaseFixture.findMany({ orderBy: { caseId: "asc" } });
     const groups = ["ELIGIBLE", "INELIGIBLE", "AMBIGUOUS"].map((g) => truth.filter((t) => t.policyEligibility === g && !ran.has(t.caseId)));
     const picked: string[] = [];
@@ -75,18 +77,47 @@ export async function actionRoutes(instance: FastifyInstance, opts: { trueforge?
     {
       schema: {
         params: Id,
-        body: z.object({ sourceExecutionId: z.uuid().optional(), trials: z.int().min(1).max(5).default(3) }).default({ trials: 3 }),
+        body: z.object({ sourceExecutionId: z.uuid().optional(), trials: z.int().min(1).max(5).default(3), experiment: z.enum(EXPERIMENTS).default("VERSION_SWAP") })
+          .default({ trials: 3, experiment: "VERSION_SWAP" }),
       },
     },
     async (req, reply) => {
       const rc = await createReplayCase(db, {
-        incidentId: req.params.id, workspaceId: req.operator!.workspaceId, actorId: req.operator!.id, sourceExecutionId: req.body.sourceExecutionId,
+        incidentId: req.params.id, workspaceId: req.operator!.workspaceId, actorId: req.operator!.id, sourceExecutionId: req.body.sourceExecutionId, experiment: req.body.experiment,
       });
       if (!rc.resultClass) {
         await ensureRuntime();
         void runReplayTrials(db, tf, rc.id, req.body.trials).catch((err) => req.log.error(err, "replay trials failed"));
       }
       return reply.status(202).send({ replayId: rc.id, resultClass: rc.resultClass });
+    },
+  );
+
+  /** Learns a baseline from one clean version's own runs (default: the active one). Adds a row; never edits one. */
+  app.post(
+    "/api/agents/:id/baselines",
+    { schema: { params: Id, body: z.object({ configVersionId: z.uuid().optional() }).default({}) } },
+    async (req, reply) => {
+      const { workspaceId, id: actorId } = req.operator!;
+      const config = await db.agentConfiguration.findFirst({ where: { agentId: req.params.id, workspaceId } });
+      if (!config) throw new AppError("NOT_FOUND", "Agent not found.");
+      const baseline = await learnBaseline(db, { agentId: req.params.id, workspaceId, actorId, configVersionId: req.body.configVersionId ?? config.activeConfigVersionId });
+      return reply.status(201).send({ baselineId: baseline.id });
+    },
+  );
+
+  /** Fix check: replays a candidate version on past wrong and past correct decisions. Advisory: approves nothing. */
+  app.post(
+    "/api/incidents/:id/remediation-checks",
+    { schema: { params: Id, body: z.object({ candidateConfigVersionId: z.uuid().optional() }).default({}) } },
+    async (req, reply) => {
+      const check = await startRemediationCheck(db, {
+        incidentId: req.params.id, workspaceId: req.operator!.workspaceId, actorId: req.operator!.id, candidateConfigVersionId: req.body.candidateConfigVersionId,
+      });
+      // TrueForge down is not fatal: each trial then fails and the check reports INCONCLUSIVE.
+      await ensureRuntime().catch((err) => req.log.warn(err, "replay runtime unavailable"));
+      void runRemediationCheck(db, tf, check.id).catch((err) => req.log.error(err, "remediation check failed"));
+      return reply.status(202).send({ checkId: check.id, status: check.status });
     },
   );
 
@@ -101,6 +132,9 @@ export async function actionRoutes(instance: FastifyInstance, opts: { trueforge?
       const incident = await db.incident.findFirst({ where: { id: req.params.id, workspaceId: req.operator!.workspaceId } });
       if (!incident) throw new AppError("NOT_FOUND", "Incident not found.");
       const b = req.body;
+      if (b.actionType === "SWITCH_CONFIG_VERSION" && !(await db.configVersion.findFirst({ where: { id: b.targetConfigVersionId, agentId: incident.agentId, workspaceId: incident.workspaceId } }))) {
+        throw new AppError("NOT_FOUND", "That version does not belong to this incident's agent.");
+      }
       const approval = b.actionType === "RESTORE_TOOL"
         ? await createApproval(db, { incident, toolName: b.toolName, reason: b.reason, actionType: "RESTORE_TOOL", targetState: "ALLOW", idempotencyKey: `op:${randomUUID()}`, requestedBy: req.operator!.email })
         : await createApproval(db, { incident, toolName: null, reason: b.reason, actionType: "SWITCH_CONFIG_VERSION", targetState: b.targetConfigVersionId, extraPayload: { targetConfigVersionId: b.targetConfigVersionId }, idempotencyKey: `op:${randomUUID()}`, requestedBy: req.operator!.email });
@@ -124,10 +158,13 @@ export async function actionRoutes(instance: FastifyInstance, opts: { trueforge?
       if (approvalPayloadHash(approval) !== approval.payloadHash) throw new AppError("VALIDATION_ERROR", "Approval payload does not match its hash.");
 
       const approved = req.body.decision === "APPROVE";
-      const decided = await db.approvalRequest.update({
-        where: { id: approval.id },
+      // Conditional write: of two simultaneous decisions only one still finds it PENDING.
+      const won = await db.approvalRequest.updateMany({
+        where: { id: approval.id, status: "PENDING" },
         data: { status: approved ? "APPROVED" : "REJECTED", decidedByOperatorId: operator.id, decisionRationale: req.body.rationale, decidedAt: new Date() },
       });
+      if (!won.count) throw new AppError("IDEMPOTENCY_CONFLICT", "Another decision on this approval was recorded first.");
+      const decided = await db.approvalRequest.findUniqueOrThrow({ where: { id: approval.id } });
       const audit = await appendAudit(db, {
         workspaceId: operator.workspaceId, actorType: "OPERATOR", actorId: operator.id, action: approved ? "APPROVAL_APPROVED" : "APPROVAL_REJECTED",
         resourceType: "ApprovalRequest", resourceId: approval.id, after: { status: decided.status, rationale: req.body.rationale }, evidenceRefs: [`incident:${approval.incidentId}`],

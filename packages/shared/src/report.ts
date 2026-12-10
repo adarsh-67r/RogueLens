@@ -18,7 +18,8 @@ export const InvestigationReport = z.object({
   hypotheses: z.array(
     z.object({
       statement: z.string(),
-      confidence: z.number().min(0).max(1),
+      /** The model's judgement of evidential support (0-1). Uncalibrated: never shown as a probability. Absent = not rated. */
+      confidence: z.number().min(0).max(1).optional(),
       supportingEvidenceRefs: z.array(z.string()),
       contradictingEvidenceRefs: z.array(z.string()),
       limitations: z.array(z.string()),
@@ -40,6 +41,10 @@ export const InvestigationReport = z.object({
       expiresInMinutes: z.number().optional(),
     })
     .optional(),
+  /** Set by RogueLens, never by the model: who wrote the narrative. Absent on reports stored before 2026-12-10. */
+  origin: z.enum(["MODEL", "RULES_FALLBACK"]).optional(),
+  /** Caveats about the report as a whole, including claims dropped for lack of evidence. */
+  limitations: z.array(z.string()).optional(),
   createdAt: z.string(),
 });
 export type InvestigationReport = z.infer<typeof InvestigationReport>;

@@ -11,10 +11,15 @@ type Finding = { status: string; findings: string[]; evidenceRefs: string[]; mis
 type Report = {
   status: string; summary: string;
   facts: { statement: string; evidenceRefs: string[] }[];
-  hypotheses: { statement: string; confidence: number; supportingEvidenceRefs: string[]; limitations: string[] }[];
+  hypotheses: { statement: string; confidence?: number; supportingEvidenceRefs: string[]; limitations: string[] }[];
   missingEvidence: string[];
+  limitations?: string[];
+  origin?: "MODEL" | "RULES_FALLBACK";
   recommendedAction?: { action: string; toolName?: string; reason: string };
 };
+/** The model's confidence is uncalibrated, so it is shown as words, never as a percentage. */
+const support = (c?: number) => (c == null ? "Not rated" : c >= 0.75 ? "Strong support" : c >= 0.5 ? "Moderate support" : "Weak support");
+
 type Step = { id: string; specialistRole: string; status: string; attemptCount: number; outputJson: Finding | null; startedAt: string | null; completedAt: string | null };
 type Investigation = { id: string; status: string; currentStage: string | null; errorCode: string | null; errorMessage: string | null; startedAt: string; completedAt: string | null; trueforgeSessionId: string | null; reportJson: Report | null; steps: Step[] };
 type Data = {
@@ -111,9 +116,14 @@ function SpecialistCard({ step, now }: { step: Step; now: number }) {
 
 type TabId = "summary" | "evidence" | "timeline" | "replay" | "controls";
 
+type FixCheck = { id: string; status: string; summary: string | null; candidateLabel: string | null; createdAt: string; casesJson: { status: string }[] };
+
 export function IncidentView() {
   const { id } = useParams<{ id: string }>();
   const { data, error, reload } = usePoll<Data>(`/api/incidents/${id}`, 2500);
+  // Provenance of what the report cites. Optional: if the check is unavailable the page simply omits the line.
+  const { data: fixChecks, reload: reloadChecks } = usePoll<{ items: FixCheck[] }>(`/api/incidents/${id}/remediation-checks`, 4000);
+  const { data: cited } = usePoll<{ checks: { ref: string; status: string }[]; verified: number; changed: number; missing: number }>(`/api/incidents/${id}/evidence`, 30_000);
   const router = useRouter();
   const [busy, setBusy] = useState<string | null>(null);
   const [actionError, setActionError] = useState<Error | null>(null);
@@ -131,7 +141,11 @@ export function IncidentView() {
   const stageIdx = inv ? STAGES.indexOf(inv.currentStage ?? "SPECIALISTS") : -1;
   const containment = incident.approvals.find((a) => a.actionType === "QUARANTINE_TOOL");
   const frozen = controls.filter((c) => c.state === "BLOCK");
-  const replayRunning = incident.replayCases.some((r) => !r.resultClass);
+  // Unclassified for 15+ min means the API restarted mid-replay; it no longer blocks a new one (the API closes it).
+  const replayLive = (r: { resultClass: string | null; createdAt: string }) => !r.resultClass && now - Date.parse(r.createdAt) < 15 * 60_000;
+  const replayRunning = incident.replayCases.some(replayLive);
+  // Same for fix checks: a RUNNING one older than 15 min was lost to a restart; starting a new one closes it.
+  const checkStatus = (c: FixCheck) => (c.status === "RUNNING" && now - Date.parse(c.createdAt) >= 15 * 60_000 ? "INTERRUPTED" : c.status);
   const rolledBack = incident.approvals.some((a) => a.actionType === "SWITCH_CONFIG_VERSION" && a.status === "EXECUTED");
   const resolved = incident.status === "RESOLVED";
   const who = suspect?.versionLabel ?? "the new version";
@@ -144,6 +158,7 @@ export function IncidentView() {
     setActionError(null);
     try { await fn(); await reload(); } catch (err) { setActionError(err as Error); } finally { setBusy(null); }
   };
+  const checkFix = () => act("check-fix", async () => { await api(`/api/incidents/${id}/remediation-checks`, { body: {} }); await reloadChecks(); });
   const investigate = () => act("investigate", () => api(`/api/incidents/${id}/investigations`, { method: "POST" }));
   const replay = () => act("replay", async () => {
     const { replayId } = await api<{ replayId: string }>(`/api/incidents/${id}/replays`, { body: { trials: 3 } });
@@ -254,8 +269,15 @@ export function IncidentView() {
       <div role="tabpanel" className="flex flex-col gap-6">
         {tab === "summary" && (report ? (
           <>
-            <Card title={<span className="flex items-center gap-3">Incident report <Status value={report.status} /></span>} action={<span className="text-label text-muted">{inv?.errorCode === "MODEL_FALLBACK" ? "Built from specialist evidence (model unavailable)" : "Written by the investigator, checked against the schema"}</span>}>
+            <Card title={<span className="flex items-center gap-3">Incident report <Status value={report.status} /></span>} action={<span className="text-label text-muted">{(report.origin ?? (inv?.errorCode === "MODEL_FALLBACK" ? "RULES_FALLBACK" : "MODEL")) === "RULES_FALLBACK" ? "Rule-based fallback from specialist evidence: the model's report was unavailable" : "Written by the investigator model; facts checked against cited evidence"}</span>}>
               <p className="max-w-3xl px-6 py-5 text-title leading-relaxed text-foreground text-pretty">{report.summary}</p>
+              {cited && cited.checks.length > 0 && (
+                <p className="border-t border-border px-6 py-3 text-label text-muted">
+                  {cited.verified} of {cited.checks.length} cited records verified unchanged since the report cited them
+                  {cited.changed > 0 && <span className="text-danger">; {cited.changed} changed since</span>}
+                  {cited.missing > 0 && <span className="text-danger">; {cited.missing} no longer found</span>}.
+                </p>
+              )}
             </Card>
             <div className="grid gap-6 lg:grid-cols-2">
               <Card title="Likely cause">
@@ -263,10 +285,10 @@ export function IncidentView() {
                   {report.hypotheses.slice(0, 2).map((h) => (
                     <li key={h.statement}>
                       <p className="text-data text-foreground text-pretty">{h.statement}</p>
-                      <div className="mt-2 flex items-center gap-3">
-                        <div className="h-2 w-32 overflow-hidden rounded-full bg-border"><div className="h-full rounded-full bg-accent" style={{ width: `${h.confidence * 100}%` }} /></div>
-                        <span className="text-label text-muted tabular-nums">{Math.round(h.confidence * 100)}% evidential support</span>
-                      </div>
+                      <p className="mt-2 text-label text-muted">
+                        {report.origin === "RULES_FALLBACK" || (!report.origin && inv?.errorCode === "MODEL_FALLBACK") ? "Rule-based: correlation, not proven cause" : <>{support(h.confidence)} <span className="text-subtle">(the model&rsquo;s judgement, not a probability)</span></>}
+                        {h.supportingEvidenceRefs.length > 0 && <span className="text-subtle"> · {h.supportingEvidenceRefs.length} cited record{h.supportingEvidenceRefs.length === 1 ? "" : "s"}</span>}
+                      </p>
                     </li>
                   ))}
                 </ul>
@@ -305,13 +327,25 @@ export function IncidentView() {
           </Card>
         )}
 
-        {tab === "summary" && report && report.facts.length > 0 && (
+        {tab === "summary" && report && (
           <details className="rounded-xl border border-border bg-surface px-6 py-4">
-            <summary className="cursor-pointer text-data font-medium text-foreground">Facts ({report.facts.length}) and missing evidence ({report.missingEvidence.length})</summary>
-            <ul className="mt-3 flex list-disc flex-col gap-1.5 pl-5 text-data text-muted">
-              {report.facts.map((f) => <li key={f.statement}>{f.statement}</li>)}
-              {report.missingEvidence.map((m) => <li key={m}>Missing: {m}</li>)}
-            </ul>
+            <summary className="cursor-pointer text-data font-medium text-foreground">
+              Facts ({report.facts.filter((f) => f.evidenceRefs.length).length}), limitations ({report.limitations?.length ?? 0}) and missing evidence ({report.missingEvidence.length})
+            </summary>
+            {[
+              { title: "Facts, each backed by a cited record", items: report.facts.filter((f) => f.evidenceRefs.length).map((f) => `${f.statement} (${f.evidenceRefs.join(", ")})`) },
+              // Reports stored before evidence checks (2026-12-10) can hold statements with no reference.
+              { title: "Unverified statements (no cited record)", items: report.facts.filter((f) => !f.evidenceRefs.length).map((f) => f.statement) },
+              { title: "Limitations", items: report.limitations ?? [] },
+              { title: "Missing evidence", items: report.missingEvidence },
+            ].filter((g) => g.items.length).map((g) => (
+              <div key={g.title} className="mt-4">
+                <h3 className="text-label font-medium text-foreground">{g.title}</h3>
+                <ul className="mt-1.5 flex list-disc flex-col gap-1.5 pl-5 text-data text-muted">
+                  {g.items.map((m) => <li key={m} className="break-words">{m}</li>)}
+                </ul>
+              </div>
+            ))}
           </details>
         )}
 
@@ -381,7 +415,7 @@ export function IncidentView() {
                 {incident.replayCases.map((r) => (
                   <li key={r.id}>
                     <Link href={`/app/replays/${r.id}`} className="flex flex-wrap items-center gap-3 px-6 py-4 text-data hover:bg-surface-elevated">
-                      {r.resultClass ? <Status value={r.resultClass} /> : <Status value="RUNNING" />}
+                      <Status value={r.resultClass ?? (replayLive(r) ? "RUNNING" : "INTERRUPTED")} />
                       <span className="min-w-0 flex-1 basis-60">{r.interventionSummary}</span>
                       <span className="text-label text-subtle">{fmtTime(r.createdAt)}</span>
                     </Link>
@@ -389,6 +423,31 @@ export function IncidentView() {
                 ))}
               </ul>
             ) : <p className="border-t border-border px-6 py-4 text-data text-subtle">No replays yet. Use “Replay a wrong decision” at the top of the page.</p>}
+          </Card>
+        )}
+
+        {tab === "replay" && live && (
+          <Card title="Check a fix before you roll back" className="mt-6" action={
+            <Button onClick={checkFix} busy={busy === "check-fix"} disabled={!!busy || (fixChecks?.items[0] && checkStatus(fixChecks.items[0])) === "RUNNING" || !suspect}>
+              Check {previous?.label ?? "the previous version"} on past cases
+            </Button>}>
+            <p className="max-w-3xl px-6 py-5 text-data text-muted text-pretty">
+              Replays {previous?.label ?? "the previous version"} once on up to three wrong decisions (it should now get them right) and three correct ones
+              (it should not break them), with only read tools. The result informs your rollback decision; it never approves or applies anything.
+            </p>
+            {fixChecks?.items.length ? (
+              <ul className="divide-y divide-border border-t border-border">
+                {fixChecks.items.map((c) => (
+                  <li key={c.id} className="flex flex-wrap items-center gap-3 px-6 py-4 text-data">
+                    <Status value={checkStatus(c)} />
+                    <span className="min-w-0 flex-1 basis-60">
+                      {c.candidateLabel}: {c.summary ?? `${c.casesJson.filter((x) => x.status !== "PENDING").length} of ${c.casesJson.length} cases replayed…`}
+                    </span>
+                    <span className="text-label text-subtle">{fmtTime(c.createdAt)}</span>
+                  </li>
+                ))}
+              </ul>
+            ) : <p className="border-t border-border px-6 py-4 text-data text-subtle">No fix checks yet.</p>}
           </Card>
         )}
 

@@ -22,12 +22,23 @@ export interface AuditInput {
  * deleting a past row breaks every hash after it. Pass a transaction client to commit atomically.
  */
 export async function appendAudit(db: Tx, input: AuditInput) {
+  return "$transaction" in db
+    ? db.$transaction((tx) => appendLocked(tx, input), { maxWait: 15_000, timeout: 15_000 })
+    : appendLocked(db, input);
+}
+
+async function appendLocked(db: Prisma.TransactionClient, input: AuditInput) {
+  // Serialize appends per workspace (held until the transaction ends): without it, two concurrent appends read the
+  // same previous event and fork the chain, which the audit page then shows as a broken link.
+  await db.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${input.workspaceId}))`;
   const previous = await db.auditEvent.findFirst({
     where: { workspaceId: input.workspaceId },
     orderBy: [{ occurredAt: "desc" }, { id: "desc" }],
-    select: { eventHash: true },
+    select: { eventHash: true, occurredAt: true },
   });
-  const occurredAt = new Date();
+  // Strictly increasing time, so "previous" never depends on a random id tie-break within one millisecond.
+  const now = new Date();
+  const occurredAt = previous && now <= previous.occurredAt ? new Date(previous.occurredAt.getTime() + 1) : now;
   const body = {
     workspaceId: input.workspaceId,
     actorType: input.actorType,

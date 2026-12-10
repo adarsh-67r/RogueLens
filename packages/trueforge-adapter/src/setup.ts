@@ -29,6 +29,14 @@ export async function configureGroqProvider(apiKey: string, modelIds: string[], 
   return modelIds.map((m) => `${GROQ_PROVIDER}/${toResourceName(m)}`);
 }
 
+/** Registers (or updates) a SKILL.md that TrueForge fetches from a public git repo, pinned to `ref`. */
+export async function registerGitSkill(
+  input: { name: string; description: string; url: string; ref: string; path?: string },
+  opts: AdapterOptions = {},
+) {
+  await createSdkClient(opts).settings.skills.createOrUpdate({ manifest: { type: "git", ...input } });
+}
+
 /** Registers (or updates) a remote Streamable HTTP MCP server with static header auth. */
 export async function registerRemoteMcpServer(
   input: { name: string; url: string; description: string; headers?: Record<string, string> },

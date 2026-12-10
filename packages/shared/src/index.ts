@@ -6,3 +6,4 @@ export * from "./fixtures";
 export * from "./policy";
 export * from "./tool-result";
 export * from "./report";
+export * from "./config-diff";

@@ -250,7 +250,7 @@ Verified against `@truefoundry/trueforge@0.188.0` and `@truefoundry/trueforge-sd
 `packages/db/prisma/schema.prisma` defines the authoritative store across 5 functional groups:
 - **Identity & Config:** `Workspace`, `Operator`, `OperatorSession`, `Agent`, `AgentConfiguration` (mutable active pointer), `ConfigVersion` (**immutable**), `BusinessPolicy` (**immutable**).
 - **Flight Recorder:** `Execution`, `ExecutionEvent` (**append-only**), `CapturedDecisionContext` (**immutable**; planned H1 write), `ToolCall`, `Decision` (**immutable**), `BusinessOutcome`.
-- **Detection & Investigation:** `BehaviouralBaseline` (versioned), `Incident`, `Investigation`, `InvestigationStep` (idempotent per role), `EvidenceRecord` (**append-only**), `HistoricalIncidentMemory` (**immutable**).
+- **Detection & Investigation:** `BehaviouralBaseline` (versioned), `Incident`, `Investigation`, `InvestigationStep` (idempotent per role), `EvidenceRecord` (**append-only**; provenance per cited ref: `ref`, `source`, `observedAt`, content hash over the record's non-lifecycle fields, `redacted`, `reliability` RECORDED/DERIVED/SYNTHETIC; written by `captureEvidence` when a report finishes, checked by `verifyEvidence`, see `packages/db/src/evidence.ts`), `HistoricalIncidentMemory` (**immutable**).
 - **Forensics & Containment:** `ReplayCase`, `ReplayRun` (**immutable**; planned H1 writes), `BlastRadiusResult` (**immutable snapshot**), `QuarantineState` (versioned optimistic lock), `ApprovalRequest` (6-state lifecycle), `AuditEvent` (**append-only, hash-chained**).
 - **Demo Simulation:** `SyntheticCustomer`, `SyntheticOrder`, `SyntheticRefund`, `SyntheticSupportCase`, `SyntheticTicket`, `SyntheticCaseFixture`.
 

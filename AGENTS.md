@@ -232,4 +232,18 @@ the video; this work is only the product. Nothing below is committed; the contri
   (deadline 12 Dec 2026, 11:59 PM IST), then the demo video.
 - Run order: `pnpm trueforge`, `pnpm dev:mcp`, `pnpm dev:api`, `pnpm dev`, then open http://localhost:3000/app.
 
-**Not decided yet:** which MCP Skills. Record them here once decided.
+**Decided 2026-12-10 (next engineering cycle, see `docs/gap-report.md`):**
+- **Skill:** `skills/incident-triage/SKILL.md` (triage judgment), preloaded into the investigator. TrueForge 0.188.0 fetches
+  skills only from a public git repo, so it is pinned by `ROGUELENS_SKILL_REF` (a commit SHA) and is off while that is unset.
+  If registration or session creation fails, the investigation runs without it.
+- **Report contract:** facts must cite evidence refs the model was shown (otherwise moved to `limitations`); `confidence`
+  is optional, uncalibrated, and shown as words, never a percentage; `origin` (MODEL / RULES_FALLBACK) is set by RogueLens.
+- **Evidence provenance:** `EvidenceRecord` is append-only; `captureEvidence` freezes every cited ref before a report is
+  visible, hashing only non-lifecycle fields; `verifyEvidence` flags CHANGED / MISSING. Completeness means the recording is
+  complete, not that the agent behaved well.
+- **Replay experiments and fix checks (Phase 4):** single-factor experiments only for factors that changed; policy and context
+  are not replayable (frozen in the snapshot). A fix check replays a candidate on past wrong (regression) and correct
+  (held-out) snapshots; it is advisory and never approves, applies or blocks anything.
+- **Monitoring (Phase 5):** each signal has its own severity; an incident opens only for MEDIUM+ (two different MEDIUMs make
+  HIGH). Latency is LOW only (on Groq it measures rate limits). DENIED tool calls are the freeze working, never tool errors.
+  Learned baselines are new rows and refuse an incident's suspect version.

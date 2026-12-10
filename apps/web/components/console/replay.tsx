@@ -11,7 +11,7 @@ type Run = {
 };
 type Data = {
   replay: {
-    id: string; incidentId: string; resultClass: string | null; confidenceNote: string | null; limitations: string[]; interventionSummary: string;
+    id: string; incidentId: string; resultClass: string | null; confidenceNote: string | null; limitations: string[]; interventionSummary: string; experiment?: string;
     baselineConfigVersionId: string; variantConfigVersionId: string; createdAt: string; runs: Run[];
   };
   versions: { id: string; versionLabel: string }[];
@@ -68,6 +68,10 @@ export function ReplayView() {
 
   const { replay, versions, context, source, running } = data;
   const label = (vid: string) => versions.find((v) => v.id === vid)?.versionLabel ?? short(vid);
+  // A single-factor experiment runs the baseline with one factor from the suspect, so name it that way.
+  const FACTOR: Record<string, string> = { PROMPT_ONLY: "prompt", MODEL_ONLY: "model", PARAMS_ONLY: "model parameters", TOOLS_ONLY: "tool list" };
+  const factor = replay.experiment && FACTOR[replay.experiment];
+  const variantLabel = factor ? `${label(replay.baselineConfigVersionId)} with ${label(replay.variantConfigVersionId)}’s ${factor}` : label(replay.variantConfigVersionId);
   const runsFor = (vid: string) => replay.runs.filter((r) => r.configVersionId === vid);
   const sameInputs = replay.runs.length > 0 && new Set(replay.runs.map((r) => r.inputSnapshotHash)).size === 1;
   const sameFixtures = replay.runs.length > 0 && new Set(replay.runs.map((r) => r.fixtureBundleHash)).size === 1;
@@ -88,7 +92,7 @@ export function ReplayView() {
       <Lead className="!mb-3">
         {running
           ? `Running trials: ${replay.runs.length} finished so far. Each is a full agent turn on Groq, about 10 to 40 s.`
-          : `Under ${label(replay.baselineConfigVersionId)} the agent ${summarise(runsFor(replay.baselineConfigVersionId))}; under ${label(replay.variantConfigVersionId)} it ${summarise(runsFor(replay.variantConfigVersionId))}. ${(replay.resultClass && RESULT[replay.resultClass]) ?? replay.confidenceNote ?? ""}`}
+          : `Under ${label(replay.baselineConfigVersionId)} the agent ${summarise(runsFor(replay.baselineConfigVersionId))}; under ${variantLabel} it ${summarise(runsFor(replay.variantConfigVersionId))}. ${(replay.resultClass && RESULT[replay.resultClass]) ?? replay.confidenceNote ?? ""}`}
       </Lead>
       <ul className="mb-8 flex flex-wrap gap-x-6 gap-y-1 text-label text-muted" aria-label="How the trials were kept comparable">
         <li>{sameInputs ? "Identical inputs on every trial" : "Inputs not compared yet"}{context && <span className="font-mono text-subtle"> (snapshot {context.snapshotHash.slice(0, 10)})</span>}</li>
@@ -99,7 +103,7 @@ export function ReplayView() {
 
       <div className="grid gap-6 md:grid-cols-2">
         <Side role="Baseline" label={label(replay.baselineConfigVersionId)} runs={runsFor(replay.baselineConfigVersionId)} />
-        <Side role="Suspect" label={label(replay.variantConfigVersionId)} runs={runsFor(replay.variantConfigVersionId)} />
+        <Side role={factor ? "Experiment" : "Suspect"} label={variantLabel} runs={runsFor(replay.variantConfigVersionId)} />
       </div>
 
       <div className="mt-6 grid gap-6 md:grid-cols-2">

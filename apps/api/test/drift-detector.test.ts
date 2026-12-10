@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { evaluateSignals, evaluateWriteAnomaly } from "../src/services/drift-detector";
+import { evaluateLatency, evaluateSignals, evaluateToolErrors, evaluateToolLoop, evaluateWriteAnomaly, incidentSeverity } from "../src/services/drift-detector";
 
 const baseline = {
   refundRateBaseline: 18 / 38,
@@ -70,5 +70,41 @@ describe("evaluateWriteAnomaly", () => {
   });
   it("counts per execution, not across executions", () => {
     expect(evaluateWriteAnomaly([call("e1", "issue_refund"), call("e2", "issue_refund"), call("e3", "issue_refund")])).toEqual([]);
+  });
+});
+
+describe("Phase 5 signals", () => {
+  const call = (executionId: string, toolName: string, input: unknown = { orderId: "o1" }, resultStatus = "SUCCESS") => ({ executionId, toolName, redactedInputJson: input, resultStatus });
+
+  it("TOOL_LOOP fires on the same call repeated 3+ times in one run, not on varied or spread calls", () => {
+    expect(evaluateToolLoop([call("e1", "get_order"), call("e1", "get_order", { orderId: "o2" }), call("e2", "get_order")])).toEqual([]);
+    const s = evaluateToolLoop([call("e1", "get_order"), call("e1", "get_order"), call("e1", "get_order")]);
+    expect(s).toMatchObject([{ signal: "TOOL_LOOP", severity: "MEDIUM", observedValue: 3, evidenceRefs: ["execution:e1"] }]);
+  });
+
+  it("TOOL_ERROR_RATE counts runtime errors only; RogueLens's own freeze (DENIED) is not a failure", () => {
+    const denied = Array.from({ length: 12 }, (_, k) => call(`e${k}`, "issue_refund", {}, "DENIED"));
+    expect(evaluateToolErrors(denied, 0)).toEqual([]);
+    const errors = [...Array.from({ length: 4 }, (_, k) => call(`e${k}`, "get_order", {}, "ERROR")), ...Array.from({ length: 8 }, (_, k) => call(`f${k}`, "get_order"))];
+    expect(evaluateToolErrors(errors, 0)).toMatchObject([{ signal: "TOOL_ERROR_RATE", severity: "MEDIUM" }]);
+    expect(evaluateToolErrors(errors.slice(0, 4), 0)).toEqual([]); // below the minimum number of calls
+  });
+
+  it("LATENCY_SPIKE is LOW at most and needs a learned latency baseline", () => {
+    const runs = Array.from({ length: 10 }, (_, k) => ({ executionId: `e${k}`, durationMs: 60_000 }));
+    expect(evaluateLatency(runs, null, 10)).toEqual([]);
+    expect(evaluateLatency(runs, 20_000, 10)).toMatchObject([{ signal: "LATENCY_SPIKE", severity: "LOW" }]);
+    expect(evaluateLatency(runs, 40_000, 10)).toEqual([]);
+    expect(evaluateLatency(runs.slice(0, 3), 20_000, 10)).toEqual([]);
+  });
+});
+
+describe("incidentSeverity", () => {
+  const sig = (signal: string, severity: "LOW" | "MEDIUM" | "HIGH") => ({ signal, severity }) as Parameters<typeof incidentSeverity>[0][number];
+  it("opens nothing for LOW-only signals, keeps one MEDIUM as MEDIUM, and corroborated MEDIUMs or any HIGH as HIGH", () => {
+    expect(incidentSeverity([sig("LATENCY_SPIKE", "LOW")])).toBeNull();
+    expect(incidentSeverity([sig("TOOL_LOOP", "MEDIUM"), sig("LATENCY_SPIKE", "LOW")])).toBe("MEDIUM");
+    expect(incidentSeverity([sig("TOOL_LOOP", "MEDIUM"), sig("ESCALATION_RATE_DROP", "MEDIUM")])).toBe("HIGH");
+    expect(incidentSeverity([sig("POLICY_INELIGIBLE_REFUND", "HIGH")])).toBe("HIGH");
   });
 });

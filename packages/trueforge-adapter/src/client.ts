@@ -14,6 +14,7 @@ function toSdkSpec(spec: AgentSpecInput): TrueForgeApi.AgentSpec {
     instructions: spec.instructions,
     model: { type: "fixed", name: spec.model, params: spec.modelParams },
     mcpServers: spec.mcpServers,
+    skills: spec.skills,
     config: spec.config,
   };
 }

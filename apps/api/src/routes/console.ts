@@ -1,4 +1,5 @@
-import { LIVE_AGENT_SLUGS } from "@rogue-agent/db";
+import { executionCompleteness, LIVE_AGENT_SLUGS, resolveEvidence, verifyEvidence } from "@rogue-agent/db";
+import { REPLAY_STALE_MS } from "@rogue-agent/replay";
 import { AppError } from "@rogue-agent/shared";
 import type { FastifyInstance } from "fastify";
 import type { ZodTypeProvider } from "fastify-type-provider-zod";
@@ -190,7 +191,35 @@ export async function consoleRoutes(instance: FastifyInstance) {
       db.capturedDecisionContext.findUnique({ where: { id: replay.contextId }, select: { id: true, snapshotHash: true, isComplete: true, missingFields: true, capturedAt: true, taskInputSnapshot: true } }),
       db.execution.findUnique({ where: { id: replay.sourceExecutionId }, select: { id: true, taskId: true, startedAt: true, decisions: { select: { decisionType: true } } } }),
     ]);
-    return { replay, versions, context, source, running: !replay.resultClass };
+    return { replay, versions, context, source, running: !replay.resultClass && Date.now() - replay.createdAt.getTime() < REPLAY_STALE_MS };
+  });
+
+  /** One evidence ref, resolved to its record inside this workspace, with provenance and (for runs) completeness. */
+  app.get("/api/evidence", { schema: { querystring: z.object({ ref: z.string().min(3).max(200) }) } }, async (req) => {
+    const workspaceId = req.operator!.workspaceId;
+    const evidence = await resolveEvidence(db, workspaceId, req.query.ref);
+    if (!evidence) throw new AppError("NOT_FOUND", "No record in this workspace matches that evidence ref.");
+    const completeness = evidence.kind === "execution" ? await executionCompleteness(db, workspaceId, evidence.recordId) : null;
+    return { evidence, completeness };
+  });
+
+  /** Every ref an incident's report cited: still there, unchanged since it was cited, or not. */
+  app.get("/api/incidents/:id/evidence", { schema: { params: Id } }, async (req) => {
+    const incident = await db.incident.findFirst({ where: { id: req.params.id, workspaceId: req.operator!.workspaceId } });
+    if (!incident) throw new AppError("NOT_FOUND", "Incident not found.");
+    const checks = await verifyEvidence(db, incident);
+    const count = (s: string) => checks.filter((c) => c.status === s).length;
+    return { checks, verified: count("VERIFIED"), changed: count("CHANGED"), missing: count("MISSING") };
+  });
+
+  /** Fix checks for one incident, newest first, with the candidate version's label. */
+  app.get("/api/incidents/:id/remediation-checks", { schema: { params: Id } }, async (req) => {
+    const workspaceId = req.operator!.workspaceId;
+    const incident = await db.incident.findFirst({ where: { id: req.params.id, workspaceId } });
+    if (!incident) throw new AppError("NOT_FOUND", "Incident not found.");
+    const checks = await db.remediationCheck.findMany({ where: { incidentId: incident.id, workspaceId }, orderBy: { createdAt: "desc" }, take: 5 });
+    const labels = new Map((await db.configVersion.findMany({ where: { id: { in: checks.map((c) => c.candidateConfigVersionId) } }, select: { id: true, versionLabel: true } })).map((v) => [v.id, v.versionLabel]));
+    return { items: checks.map((c) => ({ ...c, candidateLabel: labels.get(c.candidateConfigVersionId) ?? null })) };
   });
 
   /** Detector thresholds, models and runtime reachability. Secrets never leave the server. */
@@ -202,7 +231,7 @@ export async function consoleRoutes(instance: FastifyInstance) {
     const mcp = await fetch(mcpUrl, { method: "POST", signal: AbortSignal.timeout(2000) }).then(() => "ok" as const, () => "down" as const);
     const baselines = await db.behaviouralBaseline.findMany({
       where: { workspaceId }, orderBy: { validFrom: "desc" },
-      include: { agent: { select: { name: true } }, configVersion: { select: { versionLabel: true } } },
+      include: { agent: { select: { id: true, name: true } }, configVersion: { select: { versionLabel: true } } },
     });
     return {
       demoMode: process.env.DEMO_MODE === "true",

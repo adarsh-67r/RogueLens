@@ -1,17 +1,19 @@
-import { computeBlastRadius, type PrismaClient } from "@rogue-agent/db";
-import type { SpecialistFinding } from "@rogue-agent/shared";
+import { computeBlastRadius, executionCompleteness, type PrismaClient } from "@rogue-agent/db";
+import { diffConfigVersions, type SpecialistFinding } from "@rogue-agent/shared";
 
-type Incident = { id: string; agentId: string; suspectConfigVersionId: string | null };
+type Incident = { id: string; workspaceId: string; agentId: string; suspectConfigVersionId: string | null };
 export type SpecialistResult = SpecialistFinding & { data: Record<string, unknown> };
 
 const pct = (n: number, d: number) => (d ? Math.round((n / d) * 100) : 0);
 
 async function versions(prisma: PrismaClient, incident: Incident) {
   if (!incident.suspectConfigVersionId) throw new Error("Incident names no suspect config version.");
-  const suspect = await prisma.configVersion.findUniqueOrThrow({ where: { id: incident.suspectConfigVersionId } });
+  const include = { businessPolicy: { select: { versionLabel: true } } } as const;
+  const suspect = await prisma.configVersion.findUniqueOrThrow({ where: { id: incident.suspectConfigVersionId }, include });
   const previous = await prisma.configVersion.findFirst({
     where: { agentId: incident.agentId, versionNumber: { lt: suspect.versionNumber } },
     orderBy: { versionNumber: "desc" },
+    include,
   });
   return { suspect, previous };
 }
@@ -50,6 +52,11 @@ export async function behaviourSpecialist(prisma: PrismaClient, incident: Incide
   if (p && previous) findings.push(`${previous.versionLabel}: ${p.decisions} decisions, refund rate ${p.refundRatePct}%, ${p.ineligibleRefunds} ineligible refund(s), skipped policy check in ${p.skippedPolicyCheckPct}%.`);
   const missing = [];
   if (!p || p.decisions === 0) missing.push("No decisions recorded under the previous config version to compare against.");
+  // Recording completeness of the runs this finding cites (not whether the agent behaved well).
+  for (const ref of s.badExecutionRefs) {
+    const c = await executionCompleteness(prisma, incident.workspaceId, ref.slice("execution:".length));
+    if (c && !c.complete) missing.push(`${ref}: ${c.gaps.join("; ")}`);
+  }
   return {
     status: missing.length ? "PARTIAL" : "SUCCEEDED",
     findings, evidenceRefs: s.badExecutionRefs, missingEvidence: missing,
@@ -64,24 +71,32 @@ export async function configurationSpecialist(prisma: PrismaClient, incident: In
   if (!previous) {
     return { status: "PARTIAL", findings: [`${suspect.versionLabel} has no earlier version to compare.`], evidenceRefs: [`config:${suspect.id}`], missingEvidence: ["previous config version"], limitations: [], data: {} };
   }
-  const before = new Set(previous.promptText.split("\n").map((l) => l.trim()).filter(Boolean));
-  const after = new Set(suspect.promptText.split("\n").map((l) => l.trim()).filter(Boolean));
-  const added = [...after].filter((l) => !before.has(l));
-  const removed = [...before].filter((l) => !after.has(l));
+  const snap = (v: typeof suspect) => ({ ...v, businessPolicyLabel: v.businessPolicy.versionLabel });
+  const diff = diffConfigVersions(snap(previous), snap(suspect));
+  const added = diff.prompt.filter((l) => l.op === "add").map((l) => l.text.trim());
+  const removed = diff.prompt.filter((l) => l.op === "remove").map((l) => l.text.trim());
+  const show = (v: unknown) => (v === undefined ? "unset" : JSON.stringify(v));
   const findings = [
     `${suspect.versionLabel} released ${suspect.releasedAt.toISOString().slice(0, 10)}: "${suspect.releaseNotes}".`,
-    `Prompt hash changed: ${previous.promptHash.slice(0, 12)} → ${suspect.promptHash.slice(0, 12)}. ${added.length} line(s) added, ${removed.length} removed.`,
+    diff.promptChanged
+      ? `Prompt changed (${previous.promptHash.slice(0, 12)} → ${suspect.promptHash.slice(0, 12)}): ${added.length} line(s) added, ${removed.length} removed.`
+      : "Prompt text is unchanged.",
     ...added.map((l) => `Added prompt line: "${l}"`),
     ...removed.map((l) => `Removed prompt line: "${l}"`),
+    diff.model ? `Model changed: ${diff.model.before} → ${diff.model.after}.` : `Same model: ${suspect.modelProvider}/${suspect.modelId}.`,
+    ...diff.params.map((c) => `Model parameter ${c.key}: ${show(c.before)} → ${show(c.after)}.`),
+    ...diff.context.map((c) => `Runtime context ${c.key}: ${show(c.before)} → ${show(c.after)}.`),
+    diff.tools.added.length || diff.tools.removed.length
+      ? `Tool allowlist changed: added ${diff.tools.added.join(", ") || "none"}; removed ${diff.tools.removed.join(", ") || "none"}.`
+      : "Tool allowlist is unchanged.",
+    diff.policy ? `Business policy changed: ${diff.policy.before} → ${diff.policy.after}.` : `Same business policy (${suspect.businessPolicy.versionLabel}).`,
   ];
-  if (previous.modelId !== suspect.modelId) findings.push(`Model changed: ${previous.modelId} → ${suspect.modelId}.`);
-  if (previous.toolSchemaHash !== suspect.toolSchemaHash) findings.push("Tool schema changed between versions.");
-  else findings.push("Tool schemas and allowlist are identical between versions.");
-  if (previous.businessPolicyId !== suspect.businessPolicyId) findings.push("Business policy changed between versions.");
-  else findings.push("Both versions run under the same business policy.");
+  if (diff.toolSchemaChanged) findings.push("Tool schema fingerprint changed between versions.");
   return {
-    status: "SUCCEEDED", findings, evidenceRefs: [`config:${previous.id}`, `config:${suspect.id}`], missingEvidence: [], limitations: [],
-    data: { previous: previous.versionLabel, suspect: suspect.versionLabel, previousId: previous.id, suspectId: suspect.id, added, removed },
+    status: "SUCCEEDED", findings, evidenceRefs: [`config:${previous.id}`, `config:${suspect.id}`], missingEvidence: [],
+    // shortcut in seed.ts: the schema fingerprint hashes tool names only, so an unchanged one doesn't prove identical schemas.
+    limitations: ["Tool schemas are fingerprinted by tool name only; a changed argument schema would not show."],
+    data: { previous: previous.versionLabel, suspect: suspect.versionLabel, previousId: previous.id, suspectId: suspect.id, added, removed, diff },
   };
 }
 

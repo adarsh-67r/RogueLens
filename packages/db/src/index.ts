@@ -10,3 +10,4 @@ export { approvalPayloadHash, executeApprovedQuarantine, type ContainmentResult 
 export { readTools } from "./read-tools";
 export { FLEET_AGENT_SLUGS, LIVE_AGENT_SLUGS } from "./fleet";
 export { evaluateGuard, type GuardOutcome } from "./guard";
+export { captureEvidence, executionCompleteness, parseRef, resolveEvidence, verifyEvidence, type CanonicalEvidence, type EvidenceCheck } from "./evidence";

@@ -28,8 +28,8 @@ export function Badge({ tone = "neutral", children }: { tone?: Tone; children: R
 const STATUS_TONE: Record<string, Tone> = {
   BLOCK: "danger", FAILED: "danger", HIGH: "danger", SUPPORTED_DIFFERENCE: "danger", CONFIRMED_INCORRECT: "danger",
   OPEN: "accent", INVESTIGATING: "accent", AWAITING_APPROVAL: "accent", PENDING: "accent", REQUIRE_APPROVAL: "accent", RUNNING: "accent",
-  MEDIUM: "warning", EXPIRED: "warning", PARTIAL: "warning", INCONCLUSIVE: "warning",
-  ALLOW: "success", CONTAINED: "success", RESOLVED: "success", EXECUTED: "success", APPROVED: "success", SUCCEEDED: "success", COMPLETE: "success", CONFIRMED_CORRECT: "success",
+  MEDIUM: "warning", EXPIRED: "warning", PARTIAL: "warning", INCONCLUSIVE: "warning", INTERRUPTED: "warning",
+  ALLOW: "success", CONTAINED: "success", RESOLVED: "success", EXECUTED: "success", APPROVED: "success", SUCCEEDED: "success", COMPLETE: "success", CONFIRMED_CORRECT: "success", PASSED: "success",
 };
 
 /** A backend enum as a chip with words; the tone only encodes what the API returned. */

@@ -2,9 +2,12 @@ import { appendAudit, sha256Json, type Prisma, type PrismaClient } from "@rogue-
 import { AppError } from "@rogue-agent/shared";
 import { toResourceName, type TrueForgeAdapter } from "@rogue-agent/trueforge-adapter";
 import { classifyReplay, parseDecision, type TrialOutcome } from "./classifier";
+import { availableExperiments, describeExperiment, REPLAY_FIXED_FACTORS, variantSpec, type Experiment } from "./experiments";
 import { REPLAY_READ_TOOLS } from "./fixtures";
 
 export const REPLAY_MCP_SERVER = "roguelens-replay";
+/** Older than this and still unclassified means its in-process trials were lost to a restart. */
+export const REPLAY_STALE_MS = 15 * 60_000;
 const json = (v: unknown) => v as Prisma.InputJsonValue;
 
 // Appended identically to both versions' input, so it can't explain a difference between them.
@@ -19,7 +22,12 @@ export interface ReplayRequest {
   sourceExecutionId?: string;
   baselineConfigVersionId?: string;
   variantConfigVersionId?: string;
+  experiment?: Experiment;
 }
+
+/** Only the read tools a replay may call; write tools are dropped whatever the allowlist says. */
+export const readOnlyTools = (allowlist: string[]) =>
+  allowlist.filter((t): t is (typeof REPLAY_READ_TOOLS)[number] => (REPLAY_READ_TOOLS as readonly string[]).includes(t));
 
 /**
  * Creates a ReplayCase for one bad decision: suspect version (variant) vs the version before it (baseline).
@@ -35,6 +43,10 @@ export async function createReplayCase(prisma: PrismaClient, req: ReplayRequest)
     ? await prisma.configVersion.findUniqueOrThrow({ where: { id: req.baselineConfigVersionId } })
     : await prisma.configVersion.findFirst({ where: { agentId: variant.agentId, versionNumber: { lt: variant.versionNumber } }, orderBy: { versionNumber: "desc" } });
   if (!baseline) throw new AppError("VALIDATION_ERROR", "No earlier config version to compare against.");
+  const experiment = req.experiment ?? "VERSION_SWAP";
+  if (!availableExperiments(baseline, variant).includes(experiment)) {
+    throw new AppError("VALIDATION_ERROR", `${variant.versionLabel} does not change that factor, so there is nothing to test.`);
+  }
 
   // Default source: the most recent confirmed-wrong decision under the suspect version that has a snapshot.
   const source = req.sourceExecutionId
@@ -45,6 +57,11 @@ export async function createReplayCase(prisma: PrismaClient, req: ReplayRequest)
         include: { context: true, decisions: true },
       });
   if (!source) throw new AppError("EVIDENCE_MISSING", "No wrong decision under the suspect version has a captured snapshot to replay.");
+  // Trials run in-process: a replay left unclassified by an API restart can never finish. Close it so it stops looking live.
+  await prisma.replayCase.updateMany({
+    where: { incidentId: incident.id, resultClass: null, createdAt: { lt: new Date(Date.now() - REPLAY_STALE_MS) } },
+    data: { resultClass: "FAILED", confidenceNote: "Interrupted before it finished (the API restarted). Start a new replay." },
+  });
   const context = source.context;
   if (!context) throw new AppError("EVIDENCE_MISSING", `Execution ${source.id} has no captured decision snapshot.`);
 
@@ -52,7 +69,7 @@ export async function createReplayCase(prisma: PrismaClient, req: ReplayRequest)
     data: {
       workspaceId: req.workspaceId, incidentId: incident.id, sourceExecutionId: source.id, sourceDecisionId: source.decisions[0]?.id ?? null,
       contextId: context.id, baselineConfigVersionId: baseline.id, variantConfigVersionId: variant.id,
-      interventionSummary: `Same captured inputs, prompt swapped: ${baseline.versionLabel} (baseline) vs ${variant.versionLabel} (variant).`,
+      experiment, interventionSummary: describeExperiment(experiment, baseline.versionLabel, variant.versionLabel),
       ...(context.isComplete ? {} : {
         resultClass: "INCONCLUSIVE" as const,
         confidenceNote: "The decision snapshot is incomplete, so no trials were run.",
@@ -62,7 +79,7 @@ export async function createReplayCase(prisma: PrismaClient, req: ReplayRequest)
   });
   await appendAudit(prisma, {
     workspaceId: req.workspaceId, actorType: "OPERATOR", actorId: req.actorId, action: "REPLAY_REQUESTED", resourceType: "ReplayCase",
-    resourceId: replayCase.id, after: { baseline: baseline.versionLabel, variant: variant.versionLabel, sourceExecutionId: source.id },
+    resourceId: replayCase.id, after: { baseline: baseline.versionLabel, variant: variant.versionLabel, experiment, sourceExecutionId: source.id },
     evidenceRefs: [`incident:${incident.id}`, `execution:${source.id}`, `context:${context.id}`],
   });
   return replayCase;
@@ -79,9 +96,12 @@ export async function runReplayTrials(prisma: PrismaClient, tf: TrueForgeAdapter
     prisma.execution.findUniqueOrThrow({ where: { id: rc.sourceExecutionId } }),
   ]);
   const fixtureBundleHash = sha256Json(context.readToolFixturesJson);
+  // Rebuilt from the stored experiment, so a resumed run keeps testing the same thing.
+  const variantRun = variantSpec(baseline, variant, rc.experiment as Experiment);
 
   for (let trial = 1; trial <= trials; trial++) {
-    for (const cv of [baseline, variant]) {
+    for (const cv of [baseline, variantRun]) {
+      // variantRun keeps the suspect's id, so its trials stay distinct from the baseline's in the unique key.
       const done = await prisma.replayRun.findUnique({ where: { replayCaseId_configVersionId_trialNumber: { replayCaseId: rc.id, configVersionId: cv.id, trialNumber: trial } } });
       if (done) continue;
       const started = Date.now();
@@ -109,7 +129,7 @@ export async function runReplayTrials(prisma: PrismaClient, tf: TrueForgeAdapter
   const verdict = classifyReplay(outcomes(baseline.id), outcomes(variant.id));
   const updated = await prisma.replayCase.update({
     where: { id: rc.id },
-    data: { resultClass: verdict.resultClass, confidenceNote: verdict.confidenceNote, limitations: [...verdict.limitations, "Write tools were absent; decisions are what the agent said it would do."] },
+    data: { resultClass: verdict.resultClass, confidenceNote: verdict.confidenceNote, limitations: [...verdict.limitations, "Write tools were absent; decisions are what the agent said it would do.", REPLAY_FIXED_FACTORS] },
   });
   await appendAudit(prisma, {
     workspaceId: rc.workspaceId, actorType: "SYSTEM", actorId: "replay-engine", action: "REPLAY_COMPLETED", resourceType: "ReplayCase",
@@ -118,13 +138,13 @@ export async function runReplayTrials(prisma: PrismaClient, tf: TrueForgeAdapter
   return updated;
 }
 
-async function runTrial(
+export async function runTrial(
   tf: TrueForgeAdapter,
   cv: { promptText: string; modelId: string; modelParamsJson: unknown; toolAllowlist: string[]; versionLabel: string },
   context: { id: string; taskInputSnapshot: string },
   who: { workspaceId: string; agentId: string },
 ) {
-  const readOnly = cv.toolAllowlist.filter((t): t is (typeof REPLAY_READ_TOOLS)[number] => (REPLAY_READ_TOOLS as readonly string[]).includes(t));
+  const readOnly = readOnlyTools(cv.toolAllowlist);
   const { sessionId } = await tf.createSession({
     agent: {
       spec: {

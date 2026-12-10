@@ -93,6 +93,18 @@ untouched. Design rules are in `AGENTS.md`; new files: `apps/web/lib/labels.ts`.
 unfreeze. Fixed: unfreeze returned 409 (wrong control lookup in `routes/actions.ts`) and reopened resolved incidents;
 `pnpm test` 93/93. That run's investigator report fell back (PARTIAL), and TrueForge crashed once under Groq 429s.
 
+Next cycle started 2026-12-10 (uncommitted): `docs/gap-report.md` lists what is implemented, partial and missing.
+Phase 1 done: atomic approval decisions, rollback target validation, interrupted-investigation recovery, tenant
+isolation test, API-level lifecycle test (`apps/api/test/lifecycle.test.ts`); forgiving report parser that stores
+validation errors on the investigation. Phase 2 done: structured config diff (`packages/shared/src/config-diff.ts`),
+facts must cite refs the model was shown, confidence optional and shown as words, report `origin` MODEL/RULES_FALLBACK.
+Phase 3 done: evidence provenance (`packages/db/src/evidence.ts`, additive migration `20261210000000_evidence_provenance`,
+applied to the dev DB 2026-12-10; if a DB lacks it, capture is skipped with a warning). Phases 4–5 done: replay experiments and fix checks (`packages/replay/src/{experiments,remediation}.ts`,
+migration `20261210120000_replay_experiments_remediation`), learned baselines and loop/tool-error/latency signals
+(`apps/api/src/services/{baselines,drift-detector}.ts`). Both migrations are applied to the dev DB. Engineering audit in `docs/engineering-audit.md` (3 bugs fixed: resolved-incident recurrence, audit chain forks, stranded replays). `pnpm test` 134/134. The `incident-triage` skill is pushed (`a52f8c1`) and pinned by `ROGUELENS_SKILL_REF` in `.env`.
+**Live investigation still not run:** Groq's 200k tokens/day for `gpt-oss-20b` ran out on 2026-12-10; try again after it recovers. Built but unverified: the `incident-triage` skill
+(`skills/incident-triage/SKILL.md`); TrueForge loads skills only from GitHub, so it needs a push first.
+
 Done 2026-12-10 (committed in 8b52cf5): the whole plan. Overview names the blocked amount once frozen, page titles, loading
 skeleton, landing button to `/app`, demo script updated. **Live rehearsal passed** (6 v1 → v2 → 8 v2 → approval ~25 s →
 freeze → complete report → 4 more cases, ₹9,897 blocked). Fixed from it: incident headline counted all decisions

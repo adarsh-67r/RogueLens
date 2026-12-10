@@ -1,4 +1,4 @@
-import { createPrisma, resetDemo, type PrismaClient } from "@rogue-agent/db";
+import { createPrisma, hashPassword, resetDemo, type PrismaClient } from "@rogue-agent/db";
 import type { TrueForgeAdapter } from "@rogue-agent/trueforge-adapter";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildServer, type App } from "../src/server";
@@ -145,5 +145,75 @@ describe.skipIf(!hasDb)("settings and replay routes", () => {
     expect(res.statusCode).toBe(200);
     expect((await prisma.quarantineState.findFirstOrThrow({ where })).state).toBe(state);
     expect((await prisma.incident.findUniqueOrThrow({ where: { id: incident.id } })).status).toBe("RESOLVED");
+  });
+
+  const openIncident = async (key: string) => {
+    const agent = await prisma.agent.findFirstOrThrow({ where: { slug: "refund-agent" } });
+    const incident = await prisma.incident.create({
+      data: { workspaceId: agent.workspaceId, agentId: agent.id, triggerSignal: "POLICY_INELIGIBLE_REFUND", severity: "HIGH", windowStart: new Date(), windowEnd: new Date(), sampleSize: 1, dedupeKey: key },
+    });
+    return { agent, incident };
+  };
+
+  it("records two simultaneous decisions on one approval exactly once", async () => {
+    const { agent, incident } = await openIncident("concurrent-decision");
+    const v1 = await prisma.configVersion.findFirstOrThrow({ where: { agentId: agent.id, versionLabel: "v1" } });
+    const asked = await app.inject({ method: "POST", url: `/api/incidents/${incident.id}/approvals`, headers: { cookie }, payload: { actionType: "SWITCH_CONFIG_VERSION", targetConfigVersionId: v1.id, reason: "roll back" } });
+    const { approval } = asked.json();
+    const decide = (decision: string) => app.inject({ method: "POST", url: `/api/approvals/${approval.id}/decision`, headers: { cookie }, payload: { decision, rationale: "checked", expectedControlVersion: approval.expectedControlVersion } });
+    const codes = (await Promise.all([decide("APPROVE"), decide("REJECT")])).map((r) => r.statusCode).sort();
+    expect(codes).toEqual([200, 409]);
+    const decided = await prisma.auditEvent.count({ where: { resourceId: approval.id, action: { in: ["APPROVAL_APPROVED", "APPROVAL_REJECTED"] } } });
+    expect(decided).toBe(1);
+  });
+
+  it("refuses a rollback to a version that belongs to another agent", async () => {
+    const { incident } = await openIncident("foreign-version");
+    const other = await prisma.agent.findFirstOrThrow({ where: { slug: "returns-agent" } });
+    const foreign = await prisma.configVersion.findFirstOrThrow({ where: { agentId: other.id } });
+    const res = await app.inject({ method: "POST", url: `/api/incidents/${incident.id}/approvals`, headers: { cookie }, payload: { actionType: "SWITCH_CONFIG_VERSION", targetConfigVersionId: foreign.id, reason: "roll back" } });
+    expect(res.statusCode).toBe(404);
+    expect(await prisma.approvalRequest.count({ where: { incidentId: incident.id } })).toBe(0);
+  });
+
+  it("replaces an investigation that lost its process, but never one paused for approval", async () => {
+    const { incident } = await openIncident("stale-investigation");
+    const hourAgo = new Date(Date.now() - 3_600_000);
+    const paused = await prisma.investigation.create({ data: { workspaceId: incident.workspaceId, incidentId: incident.id, status: "RUNNING", currentStage: "AWAITING_APPROVAL", startedAt: hourAgo, tokenBudget: 16000, toolCallBudget: 6 } });
+    const start = () => app.inject({ method: "POST", url: `/api/incidents/${incident.id}/investigations`, headers: { cookie } });
+    expect((await start()).json().investigationId).toBe(paused.id);
+
+    await prisma.investigation.update({ where: { id: paused.id }, data: { currentStage: "REASONING" } });
+    const res = await start();
+    expect(res.statusCode).toBe(202);
+    const fresh = res.json().investigationId;
+    expect(fresh).not.toBe(paused.id);
+    expect((await prisma.investigation.findUniqueOrThrow({ where: { id: paused.id } })).status).toBe("INTERRUPTED");
+    // Let the replacement finish (TrueForge is stubbed down, so it falls back) before the suite disconnects.
+    await expect.poll(async () => (await prisma.investigation.findUniqueOrThrow({ where: { id: fresh } })).status, { timeout: 30_000, interval: 500 }).not.toBe("RUNNING");
+  }, 60_000);
+
+  it("never lets an operator of another workspace read or act on this one", async () => {
+    const { incident } = await openIncident("tenant-isolation");
+    const ws = await prisma.workspace.create({ data: { slug: `other-${Date.now()}`, name: "Other tenant", isDemo: true } });
+    const email = `intruder-${Date.now()}@other.test`;
+    await prisma.operator.create({ data: { workspaceId: ws.id, email, displayName: "Intruder", role: "ADMIN", passwordHash: await hashPassword("intruder-test-pass") } });
+    const login = await app.inject({ method: "POST", url: "/api/auth/login", payload: { email, password: "intruder-test-pass" } });
+    const other = `rl_session=${login.cookies.find((c) => c.name === "rl_session")!.value}`;
+    const approval = (await app.inject({ method: "POST", url: `/api/incidents/${incident.id}/approvals`, headers: { cookie }, payload: { actionType: "RESTORE_TOOL", toolName: "issue_refund", reason: "test" } })).json().approval;
+
+    const as = (method: "GET" | "POST", url: string, payload?: object) => app.inject({ method, url, headers: { cookie: other }, payload });
+    expect((await as("GET", `/api/incidents/${incident.id}`)).statusCode).toBe(404);
+    expect((await as("GET", `/api/agents/${incident.agentId}`)).statusCode).toBe(404);
+    expect((await as("GET", `/api/evidence?ref=incident:${incident.id}`)).statusCode).toBe(404);
+    expect((await as("GET", `/api/incidents/${incident.id}/evidence`)).statusCode).toBe(404);
+    expect((await as("GET", `/api/incidents/${incident.id}/remediation-checks`)).statusCode).toBe(404);
+    expect((await as("POST", `/api/incidents/${incident.id}/remediation-checks`, {})).statusCode).toBe(404);
+    expect((await app.inject({ method: "GET", url: `/api/evidence?ref=incident:${incident.id}`, headers: { cookie } })).json().evidence).toMatchObject({ kind: "incident", recordId: incident.id });
+    expect((await as("POST", `/api/incidents/${incident.id}/investigations`)).statusCode).toBe(404);
+    expect((await as("POST", `/api/incidents/${incident.id}/approvals`, { actionType: "RESTORE_TOOL", toolName: "issue_refund", reason: "test" })).statusCode).toBe(404);
+    expect((await as("POST", `/api/approvals/${approval.id}/decision`, { decision: "APPROVE", rationale: "mine now", expectedControlVersion: approval.expectedControlVersion })).statusCode).toBe(404);
+    expect((await as("GET", "/api/approvals")).json().items).not.toContainEqual(expect.objectContaining({ id: approval.id }));
+    expect((await prisma.approvalRequest.findUniqueOrThrow({ where: { id: approval.id } })).status).toBe("PENDING");
   });
 });
