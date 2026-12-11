@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { Container } from "./container";
 import { DecisionField } from "./decision-field";
 import { glass } from "./glass";
@@ -39,7 +40,10 @@ export function Hero() {
         </p>
 
         <div className="mt-9 flex flex-wrap justify-center gap-3">
-          <a href={GITHUB_URL} target="_blank" rel="noopener noreferrer" className={glass.btnPrimary}>
+          <Link href="/app" className={glass.btnPrimary}>
+            Open the console
+          </Link>
+          <a href={GITHUB_URL} target="_blank" rel="noopener noreferrer" className={glass.btnGlass}>
             <GitHubIcon className="size-[1.125rem]" />
             View on GitHub
           </a>

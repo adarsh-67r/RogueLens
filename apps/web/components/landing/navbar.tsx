@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Container } from "./container";
 import { glass } from "./glass";
@@ -96,12 +97,12 @@ export function Navbar() {
               >
                 <GitHubIcon className="size-[1.125rem]" />
               </a>
-              <a
-                href="#investigation"
+              <Link
+                href="/app"
                 className={`inline-flex h-8 items-center rounded-full bg-white px-4 text-sm font-medium text-[#09090b] shadow-[0_0_20px_-4px_rgba(255,255,255,0.4)] transition-colors duration-200 hover:bg-white/90 ${glass.focus}`}
               >
-                View Demo
-              </a>
+                Open console
+              </Link>
               <button
                 type="button"
                 aria-expanded={open}
