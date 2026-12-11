@@ -36,7 +36,7 @@ export function AgentsView() {
             {data.fleet.map((a) => {
               const incident = a.openIncident ?? a.lastResolved;
               return (
-                <li key={a.id} className="flex flex-col rounded-2xl border border-border bg-surface p-6">
+                <li key={a.id} className="flex flex-col rounded-2xl border border-border bg-surface/70 p-6 shadow-[inset_0_1px_0_rgba(255,255,255,0.05),0_28px_56px_-32px_rgba(0,0,0,0.8)] backdrop-blur-xl transition-colors hover:border-white/[0.16]">
                   <Link href={`/app/agents/${a.id}`} className="text-title font-medium hover:underline">{a.name}</Link>
                   <p className="text-label text-subtle">{a.live ? "Live on TrueForge" : a.connected ? "Reports over the telemetry API" : "Recorded history (synthetic)"}</p>
                   <div className="mt-4"><State a={a} /></div>

@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { api, fmtTime, short } from "@/lib/api";
-import { ShieldCheck } from "lucide-react";
+import { ShieldCheck, TimerOff } from "lucide-react";
 import { Button, Status } from "./ui";
 
 export type Approval = {
@@ -10,6 +10,9 @@ export type Approval = {
   requestedBy: string; status: string; decisionRationale: string | null; expiresAt: string; decidedAt: string | null; executedAt: string | null;
   failureReason: string | null; createdAt: string;
 };
+
+/** Still answerable: PENDING and not past its expiry. The API marks expiry lazily, so the clock decides here. */
+export const isWaiting = (a: Pick<Approval, "status" | "expiresAt">) => a.status === "PENDING" && Date.parse(a.expiresAt) > Date.now();
 
 /** What the Approve button does, in the operator's words: the label names the change, never just "Approve". */
 const APPROVE_LABEL: Record<string, (a: Approval, label?: string) => string> = {
@@ -23,6 +26,9 @@ const ACTION_TEXT: Record<string, (a: Approval, label?: string) => string> = {
   RESTORE_TOOL: (a) => `Unfreeze ${a.toolName}: the agent can call it again`,
   SWITCH_CONFIG_VERSION: (_a, label) => `Roll the agent back to ${label ?? "another config version"}`,
 };
+
+/** Under a minute left: the countdown turns amber so it is noticed. */
+const left60 = (c: string) => c.startsWith("0:");
 
 function useCountdown(iso: string) {
   const [left, setLeft] = useState(() => new Date(iso).getTime() - Date.now());
@@ -61,11 +67,11 @@ export function ApprovalPanel({ approval, versionLabel, onDecided }: { approval:
   };
 
   return (
-    <section aria-label="Approval request" className="overflow-hidden rounded-2xl border border-accent/50 bg-surface">
-      <div className="flex flex-wrap items-center gap-2.5 border-b border-border px-6 py-3 text-data">
-        <ShieldCheck className="size-5 text-accent" aria-hidden />
-        <span className="font-medium text-accent">Waiting for your approval</span>
-        <span className={`ml-auto tabular-nums ${expired ? "text-danger" : "text-muted"}`}>{expired ? "Expired" : `Expires in ${countdown}`}</span>
+    <section aria-label="Approval request" className={`overflow-hidden rounded-2xl border bg-surface/75 backdrop-blur-xl ${expired ? "border-border" : "border-accent/50 shadow-[0_12px_40px_-16px] shadow-accent/25"}`}>
+      <div className={`flex flex-wrap items-center gap-2.5 border-b border-border px-6 py-3 text-data ${expired ? "" : "bg-accent/6"}`}>
+        {expired ? <TimerOff className="size-5 text-warning" aria-hidden /> : <ShieldCheck className="size-5 text-accent" aria-hidden />}
+        <span className={`font-medium ${expired ? "text-warning" : "text-accent"}`}>{expired ? "Expired before anyone decided" : "Waiting for your approval"}</span>
+        {!expired && <span className={`ml-auto tabular-nums ${left60(countdown) ? "text-warning" : "text-muted"}`}>Expires in {countdown}</span>}
       </div>
       <div className="px-6 py-5">
         <p className="text-[1.1875rem] leading-8 font-medium text-foreground text-balance">{ACTION_TEXT[approval.actionType]?.(approval, versionLabel) ?? approval.actionType}</p>
@@ -75,6 +81,9 @@ export function ApprovalPanel({ approval, versionLabel, onDecided }: { approval:
             The investigator’s TrueForge turn is paused on this tool call. Approving lets the call run; rejecting means it never runs.
           </p>
         )}
+        {expired ? (
+          <p className="mt-4 max-w-2xl text-data text-muted text-pretty">Nothing was changed. An expired request can no longer be applied; investigate again from the incident to ask for it again.</p>
+        ) : <>
         <label className="mt-5 block max-w-2xl text-data font-medium text-foreground">
           Your reason <span className="font-normal text-muted">(required, recorded in the audit log)</span>
           <textarea value={rationale} onChange={(e) => setRationale(e.target.value)} rows={2}
@@ -88,6 +97,7 @@ export function ApprovalPanel({ approval, versionLabel, onDecided }: { approval:
           </Button>
           <Button onClick={() => decide("REJECT")} busy={busy === "REJECT"} disabled={!!busy || expired}>Reject, change nothing</Button>
         </div>
+        </>}
       </div>
       <dl className="flex flex-wrap gap-x-8 gap-y-1 border-t border-border px-6 py-3 text-label">
         <div className="flex gap-2"><dt className="text-subtle">Scope</dt><dd className="font-mono text-muted">{scope}</dd></div>
@@ -103,7 +113,7 @@ export function ApprovalRow({ approval, versionLabel }: { approval: Approval; ve
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-1 px-6 py-4 text-data">
       <span className="min-w-0 flex-1 basis-64 font-medium text-foreground">{ACTION_TEXT[approval.actionType]?.(approval, versionLabel) ?? approval.actionType}</span>
-      <Status value={approval.status} />
+      <Status value={approval.status === "PENDING" && !isWaiting(approval) ? "EXPIRED" : approval.status} />
       <span className="basis-full text-label text-subtle">Requested {fmtTime(approval.createdAt)} by {approval.requestedBy}</span>
       {approval.decisionRationale && <p className="w-full text-muted">“{approval.decisionRationale}”{approval.failureReason && <span className="block text-danger">{approval.failureReason}</span>}</p>}
     </div>

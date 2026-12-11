@@ -9,7 +9,7 @@ import { Badge, Card, Empty, ErrorNote, Lead, Loading, PageHeader, Status } from
 type ToolCall = { id: string; toolName: string; accessClass: string; guardDecision: string; resultStatus: string | null; redactedInputJson: unknown; redactedOutputJson: { status?: string; code?: string; message?: string; data?: unknown } | null; calledAt: string; durationMs: number | null };
 type Data = {
   execution: {
-    id: string; taskId: string; status: string; startedAt: string; completedAt: string | null; errorMessage: string | null; trueforgeSessionId: string | null;
+    id: string; agentId: string; agent: { name: string }; taskId: string; status: string; startedAt: string; completedAt: string | null; errorMessage: string | null; trueforgeSessionId: string | null;
     configVersion: { versionLabel: string; promptHash: string; modelId: string };
     events: { id: string; eventType: string; sequence: number; occurredAt: string; payloadHash: string }[];
     toolCalls: ToolCall[];
@@ -43,7 +43,7 @@ export function ExecutionView() {
   return (
     <>
       <PageHeader
-        crumbs={<><Link href="/app/agents" className="hover:text-foreground">Agents</Link> / run {short(e.id)}</>}
+        crumbs={<><Link href="/app/agents" className="hover:text-foreground">Agents</Link> / <Link href={`/app/agents/${e.agentId}`} className="hover:text-foreground">{e.agent.name}</Link> / run {short(e.id)}</>}
         title={e.taskId}
         meta={<>{d ? <Status value={d.decisionType} /> : <Status value={e.status} />}<span>Version {e.configVersion.versionLabel}</span><span>{fmtTime(e.startedAt)}</span></>}
       />

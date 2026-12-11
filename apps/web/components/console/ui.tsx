@@ -15,6 +15,23 @@ const TONES: Record<Tone, { color: string; icon: typeof Circle }> = {
   danger: { color: "text-danger", icon: CircleAlert },
 };
 
+/**
+ * The product mark (same drawing as app/icon.svg): an R framed by three corners; the red point stands where the
+ * fourth corner should be, the agent that went rogue.
+ */
+export function Logo({ className = "size-6" }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 64 64" className={className} aria-hidden>
+      <rect x="0.5" y="0.5" width="63" height="63" rx="15" fill="#111216" stroke="#ffffff" strokeOpacity="0.08" />
+      <g transform="translate(6.4 6.4) scale(0.8)" fill="none" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M9 22V16a7 7 0 0 1 7-7h6M42 9h6a7 7 0 0 1 7 7v6M22 55h-6a7 7 0 0 1-7-7v-6" stroke="#f2f3f5" strokeOpacity="0.55" strokeWidth="3.5" />
+        <path d="M24 46V18h9.5a7.5 7.5 0 0 1 0 15H24M33 33l9.5 11" stroke="#f2f3f5" strokeWidth="4.2" />
+      </g>
+      <circle cx="47.2" cy="47.2" r="4.4" fill="#ef4444" />
+    </svg>
+  );
+}
+
 export function Badge({ tone = "neutral", children }: { tone?: Tone; children: ReactNode }) {
   const Icon = TONES[tone].icon;
   return (
@@ -41,7 +58,7 @@ export function Status({ value }: { value: string | null | undefined }) {
 /** A panel. Children bring their own padding (px-6), so tables and lists can run edge to edge. */
 export function Card({ title, action, children, className = "" }: { title?: ReactNode; action?: ReactNode; children: ReactNode; className?: string }) {
   return (
-    <section className={`min-w-0 overflow-hidden rounded-2xl border border-border bg-surface ${className}`}>
+    <section className={`min-w-0 overflow-hidden rounded-2xl border border-border bg-surface/70 backdrop-blur-xl shadow-[inset_0_1px_0_rgba(255,255,255,0.05),0_28px_56px_-32px_rgba(0,0,0,0.8)] ${className}`}>
       {(title || action) && (
         <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-6 pt-5 pb-2">
           <h2 className="text-title font-medium text-foreground">{title}</h2>
@@ -55,7 +72,7 @@ export function Card({ title, action, children, className = "" }: { title?: Reac
 
 /** Figures in one band, divided by hairlines (the 1px gap shows the border colour through). */
 export function Stats({ children, label }: { children: ReactNode; label?: string }) {
-  return <dl aria-label={label} className="grid grid-cols-2 gap-px overflow-hidden rounded-2xl border border-border bg-border lg:flex lg:[&>div]:flex-1">{children}</dl>;
+  return <dl aria-label={label} className="grid grid-cols-2 gap-px overflow-hidden rounded-2xl border border-border bg-white/[0.06] shadow-[inset_0_1px_0_rgba(255,255,255,0.05),0_28px_56px_-32px_rgba(0,0,0,0.8)] backdrop-blur-xl lg:flex lg:[&>div]:flex-1">{children}</dl>;
 }
 
 /** One figure and what it counts. */
@@ -63,7 +80,7 @@ export function Stat({ label, value, tone = "neutral" }: { label: ReactNode; val
   const color = { neutral: "text-foreground", danger: "text-danger", success: "text-success", accent: "text-accent" }[tone];
   return (
     // dt (the words) comes first for screen readers; flex-col-reverse puts the figure on top visually.
-    <div className="flex min-w-0 flex-col-reverse justify-end gap-1.5 bg-surface px-6 py-5">
+    <div className="flex min-w-0 flex-col-reverse justify-end gap-1.5 bg-[#0d0e11]/85 px-6 py-5">
       <dt className="text-label text-muted text-pretty">{label}</dt>
       <dd className={`text-head font-medium tracking-tight tabular-nums ${color}`}>{value}</dd>
     </div>
@@ -143,15 +160,15 @@ export function PageHeader({ crumbs, title, meta, actions }: { crumbs?: ReactNod
 
 type Variant = "primary" | "secondary" | "danger" | "ghost";
 const VARIANTS: Record<Variant, string> = {
-  primary: "bg-foreground text-background hover:bg-foreground/85",
-  secondary: "border border-border text-foreground hover:bg-surface-elevated",
+  primary: "bg-foreground text-background shadow-[0_0_24px_-6px_rgba(255,255,255,0.45)] hover:bg-foreground/90",
+  secondary: "border border-white/[0.12] bg-white/[0.04] text-foreground shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] backdrop-blur-xl hover:border-white/25 hover:bg-white/[0.08]",
   danger: "bg-danger text-background hover:bg-danger/85",
   ghost: "text-muted hover:bg-surface-elevated hover:text-foreground",
 };
 
 /** Shared with links that look like buttons, so a navigation link and an action never drift apart. */
 export const buttonClass = (variant: Variant = "secondary") =>
-  `inline-flex min-h-9 items-center justify-center gap-2 rounded-lg px-3.5 py-1.5 text-data font-medium max-md:min-h-11 transition-colors active:translate-y-px disabled:cursor-not-allowed disabled:opacity-45 disabled:active:translate-y-0 ${VARIANTS[variant]}`;
+  `inline-flex min-h-9 items-center justify-center gap-2 rounded-full px-4 py-1.5 text-data font-medium max-md:min-h-11 transition-colors active:translate-y-px disabled:cursor-not-allowed disabled:opacity-45 disabled:active:translate-y-0 ${VARIANTS[variant]}`;
 
 export function Button({
   children, onClick, variant = "secondary", disabled, type = "button", busy, title,

@@ -2,7 +2,7 @@
 // rounded-full for pills and buttons, rounded-3xl for panels.
 export const glass = {
   pane:
-    "border border-white/[0.08] bg-white/[0.03] backdrop-blur-2xl shadow-[inset_0_1px_0_rgba(255,255,255,0.12),0_40px_80px_-40px_rgba(0,0,0,0.9)]",
+    "border border-white/[0.08] bg-[#0e0f12]/80 backdrop-blur-2xl shadow-[inset_0_1px_0_rgba(255,255,255,0.12),0_40px_80px_-40px_rgba(0,0,0,0.9)]",
   pill:
     "border border-white/[0.1] bg-white/[0.04] backdrop-blur-2xl shadow-[inset_0_1px_0_rgba(255,255,255,0.14),0_12px_32px_-12px_rgba(0,0,0,0.8)]",
   btnPrimary:

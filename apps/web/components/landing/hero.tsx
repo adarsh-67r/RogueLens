@@ -47,12 +47,6 @@ export function Hero() {
             <GitHubIcon className="size-[1.125rem]" />
             View on GitHub
           </a>
-          <a href="#investigation" className={glass.btnGlass}>
-            <svg aria-hidden="true" className="size-4" viewBox="0 0 24 24" fill="currentColor">
-              <path d="M8 5.14v13.72L19 12z" />
-            </svg>
-            Watch an investigation
-          </a>
         </div>
 
         <ul className="mt-20 flex w-full max-w-[60rem] flex-wrap items-center justify-center gap-x-8 gap-y-3 border-t border-white/[0.08] pt-8 text-[0.6875rem] font-medium uppercase tracking-[0.32em] text-tint/[0.7]">
