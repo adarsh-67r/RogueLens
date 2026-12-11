@@ -14,6 +14,11 @@ const respond = (result: ToolEvidenceResult) => ({
   structuredContent: result as unknown as Record<string, unknown>,
   isError: result.status === "ERROR",
 });
+/** Context budget: Groq's free tier allows 8,000 tokens a minute, so every row stays short. */
+const clip = (v: unknown, max: number) => {
+  const s = typeof v === "string" ? v : JSON.stringify(v) ?? "";
+  return s.length > max ? `${s.slice(0, max)}…` : s;
+};
 const ok = (data: unknown, evidenceRefs: string[]): ToolEvidenceResult => ({ status: "OK", data, evidenceRefs });
 
 /**
@@ -45,7 +50,7 @@ export function registerEvidenceTools(server: McpServer, prisma: PrismaClient, w
       select: { id: true, sequence: true, eventType: true, redactedPayloadJson: true, occurredAt: true },
     });
     if (!events.length) return respond({ status: "NOT_FOUND", message: `No events for execution ${executionId}.`, evidenceRefs: [] });
-    return respond(ok({ events }, events.map((e) => `event:${e.id}`)));
+    return respond(ok({ events: events.map(({ redactedPayloadJson, ...e }) => ({ ...e, payload: clip(redactedPayloadJson, 160) })) }, events.map((e) => `event:${e.id}`)));
   });
 
   server.registerTool("get_tool_call_history", {
@@ -56,17 +61,17 @@ export function registerEvidenceTools(server: McpServer, prisma: PrismaClient, w
       where: { workspaceId: who.workspaceId, agentId: who.agentId, ...(toolName && { toolName }) }, orderBy: { calledAt: "desc" }, take: limit,
       select: { id: true, executionId: true, toolName: true, accessClass: true, redactedInputJson: true, resultStatus: true, guardDecision: true, calledAt: true },
     });
-    return respond(ok({ toolCalls: calls }, calls.map((c) => `tool_call:${c.id}`)));
+    return respond(ok({ toolCalls: calls.map(({ redactedInputJson, ...c }) => ({ ...c, input: clip(redactedInputJson, 160) })) }, calls.map((c) => `tool_call:${c.id}`)));
   });
 
   server.registerTool("get_prompt_versions", {
-    description: "The agent's configuration versions, newest first: prompt text (first 4000 characters), model, tools, release notes.",
+    description: "The agent's configuration versions, newest first: prompt text (first 1200 characters), model, tools, release notes.",
     inputSchema: z.object({ limit: z.int().min(1).max(10).default(5) }), ...readOnly,
   }, async ({ limit }) => {
     const rows = await prisma.configVersion.findMany({ where: scope, orderBy: { versionNumber: "desc" }, take: limit });
     return respond(ok({
       versions: rows.map((v) => ({
-        id: v.id, label: v.versionLabel, promptHash: v.promptHash, prompt: v.promptText.slice(0, 4000), modelId: v.modelId,
+        id: v.id, label: v.versionLabel, promptHash: v.promptHash, prompt: clip(v.promptText, 1200), modelId: v.modelId,
         toolAllowlist: v.toolAllowlist, releaseNotes: v.releaseNotes, releasedAt: v.releasedAt,
       })),
     }, rows.map((v) => `config_version:${v.id}`)));

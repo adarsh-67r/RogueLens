@@ -39,17 +39,24 @@ export function fallbackConfig(env) {
   return { baseUrl, apiKey: env.FALLBACK_API_KEY, model: env.FALLBACK_MODEL };
 }
 
-async function fetchWithRetry(url, init) {
+/** TrueForge gives up on a reply after a few minutes, so with a fallback available don't spend them all waiting. */
+const MAX_WAIT_MS = 60_000;
+
+async function fetchWithRetry(url, init, maxWaitMs = Infinity) {
+  let waited = 0;
   for (let attempt = 0; ; attempt++) {
     const res = await fetch(url, init);
     if (res.status !== 429 || attempt >= MAX_RETRIES || cannotRetrySoon(res.headers)) return res;
-    const wait = retryDelayMs(res.headers, await res.text());
+    const text = await res.text();
+    const wait = retryDelayMs(res.headers, text);
+    waited += wait;
+    if (waited > maxWaitMs) return new Response(text, { status: 429, headers: { "content-type": "application/json" } });
     console.log(`groq relay: 429, retrying in ${wait}ms (attempt ${attempt + 1}/${MAX_RETRIES})`);
     await sleep(wait);
   }
 }
 
-export function startGroqRelay(port = 4300, { upstream: groqUrl = UPSTREAM, fallback = null } = {}) {
+export function startGroqRelay(port = 4300, { upstream: groqUrl = UPSTREAM, fallback = null, maxWaitMs = MAX_WAIT_MS } = {}) {
   let lastFallbackAt = null; // read by the API, so records can name the model that actually answered
   const server = createServer(async (req, res) => {
     if (req.url === "/_relay/stats") {
@@ -64,7 +71,8 @@ export function startGroqRelay(port = 4300, { upstream: groqUrl = UPSTREAM, fall
         body = JSON.stringify(stripReasoning(JSON.parse(body.toString("utf8"))));
       }
       const headers = Object.fromEntries(Object.entries(req.headers).filter(([k]) => !HOP_HEADERS.has(k)));
-      let upstream = await fetchWithRetry(groqUrl + req.url, { method: req.method, headers, body });
+      const started = Date.now();
+      let upstream = await fetchWithRetry(groqUrl + req.url, { method: req.method, headers, body }, fallback ? maxWaitMs : Infinity);
       if (upstream.status === 429 && fallback && typeof body === "string" && req.url.endsWith("/chat/completions")) {
         console.log(`groq relay: Groq is rate limited, using fallback model ${fallback.model}`);
         upstream = await fetchWithRetry(fallback.baseUrl + req.url.replace(/^\/openai\/v1/, ""), {
@@ -75,6 +83,8 @@ export function startGroqRelay(port = 4300, { upstream: groqUrl = UPSTREAM, fall
         if (upstream.ok) lastFallbackAt = Date.now();
         else console.log(`groq relay: fallback answered ${upstream.status}`);
       }
+      const seconds = Math.round((Date.now() - started) / 1000);
+      if (seconds >= 5) console.log(`groq relay: replied ${upstream.status} after ${seconds}s (${String(body ?? "").length} bytes sent)`);
       res.writeHead(upstream.status, Object.fromEntries([...upstream.headers].filter(([k]) => !["content-encoding", "content-length", "transfer-encoding"].includes(k))));
       if (upstream.body) Readable.fromWeb(upstream.body).pipe(res);
       else res.end();

@@ -56,6 +56,15 @@ describe("groq relay fallback", () => {
     expect(await relayFallbackSince(0, "http://127.0.0.1:1")).toBeUndefined();
   });
 
+  it("stops waiting on short retries and uses the fallback before the caller would time out", async () => {
+    const groq: Seen[] = [], other: Seen[] = [];
+    const upstream = await provider(429, { "retry-after": "30" }, "per-minute limit", groq);
+    const baseUrl = `${await provider(200, {}, "from fallback", other)}/v1`;
+    const relay = await listening(startGroqRelay(0, { upstream, fallback: { baseUrl, apiKey: "k", model: "m" }, maxWaitMs: 100 }));
+    expect(await (await ask(relay)).json()).toEqual({ reply: "from fallback" });
+    expect(groq).toHaveLength(1);
+  });
+
   it("without a fallback, passes the daily-limit 429 straight back", async () => {
     const groq: Seen[] = [];
     const relay = await listening(startGroqRelay(0, { upstream: await provider(429, dailyLimit, "limit", groq), fallback: null }));
