@@ -3,6 +3,7 @@ import { captureDecisionContext, REPLAY_MCP_SERVER } from "@rogue-agent/replay";
 import { AppError } from "@rogue-agent/shared";
 import { runDriftDetection } from "./drift-detector";
 import { createFlightRecorder } from "./flight-recorder";
+import { autoInvestigate } from "./investigator";
 import {
   registerRemoteMcpServer,
   toResourceName,
@@ -150,7 +151,8 @@ export async function startRefundExecution(prisma: PrismaClient, tf: TrueForgeAd
           if (event.status === "done") {
             await prisma.execution.update({ where: { id: execution.id }, data: { status: "SUCCEEDED", completedAt: new Date() } });
             await recorder.finalize(finalMessage);
-            await runDriftDetection(prisma, input.agentId, cv.id);
+            const incident = await runDriftDetection(prisma, input.agentId, cv.id);
+            if (incident) await autoInvestigate(prisma, tf, incident.id).catch((err) => console.warn(`[investigator] auto-start failed: ${err}`));
           } else {
             const state = event.raw.state as { message?: string } | undefined;
             await fail("UPSTREAM_RUNTIME_ERROR", state?.message ?? `Turn ended with status ${event.status}`);

@@ -83,6 +83,15 @@ describe.skipIf(!hasDb)("settings and replay routes", () => {
 
     const overview = await app.inject({ method: "GET", url: "/api/overview", headers: { cookie } });
     expect(overview.json().outcome).toMatchObject({ blockedAttempts: 2, blockedCents: 249900 });
+    // The same incident as a postmortem download; another workspace's incident is not found.
+    const pm = await app.inject({ method: "GET", url: `/api/incidents/${incident.id}/postmortem`, headers: { cookie } });
+    expect(pm.statusCode).toBe(200);
+    expect(pm.headers["content-type"]).toContain("text/markdown");
+    expect(pm.headers["content-disposition"]).toContain(`postmortem-${incident.id.slice(0, 8)}.md`);
+    expect(pm.body).toContain("# Postmortem: Refund Agent");
+    expect(pm.body).toContain("Refunds blocked by the freeze:** 2 (INR 2,499.00)");
+    expect((await app.inject({ method: "GET", url: `/api/incidents/${incident.id}/postmortem` })).statusCode).toBe(401);
+    expect((await app.inject({ method: "GET", url: "/api/incidents/00000000-0000-4000-8000-000000000000/postmortem", headers: { cookie } })).statusCode).toBe(404);
   });
 
   it("an incomplete snapshot replays as INCONCLUSIVE without touching TrueForge", async () => {

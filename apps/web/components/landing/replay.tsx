@@ -31,15 +31,15 @@ const runs: Array<{ run: string; prompt: string; inputs: string; decision: strin
   {
     run: "Original",
     prompt: "cfg_v2",
-    inputs: "dec_8f57, refund $1,140.00 on ord_4490",
-    decision: "approved, outside 30-day window",
+    inputs: "case_019, refund ₹4,599.00 on ord_019",
+    decision: "approved, 45 days after delivery",
     tone: "bad",
   },
   {
     run: "Replay",
     prompt: "cfg_v1",
     inputs: "same captured inputs",
-    decision: "denied, escalate to a person",
+    decision: "denied, outside the 30-day window",
     tone: "ok",
   },
 ];
@@ -96,7 +96,7 @@ export function Replay() {
         Same decision, one change, a different outcome.
       </SectionHeading>
       <p className={`${ui.lead} mt-5 max-w-[58ch]`}>
-        RogueLens keeps the inputs of a bad decision and runs it again in a sandbox on the previous prompt. If the
+        RogueLens keeps the inputs of a bad decision and runs it again on the previous prompt, with no live tools attached. If the
         outcome flips, the change is the likely cause.
       </p>
 
@@ -109,7 +109,7 @@ export function Replay() {
       <div className="mt-10 grid gap-8 md:grid-cols-2 md:gap-16">
         <p className={ui.bodyStrong}>
           If the decision changes when only the prompt changes, that is stronger evidence than matching timestamps. In
-          the demo incident, 34 of 37 bad refunds come out correct on cfg_v1.
+          the demo incident, cfg_v1 denied the refund in 3 of 3 trials and cfg_v2 approved it in 3 of 3.
         </p>
         <p className={`${ui.body} border-l border-border pl-6`}>
           Replay gives controlled evidence with a confidence level, not absolute proof. When an input is missing, the

@@ -1,4 +1,6 @@
 import { executionCompleteness, LIVE_AGENT_SLUGS, resolveEvidence, verifyEvidence } from "@rogue-agent/db";
+import { refundLimitCents } from "./internal";
+import { buildPostmortem } from "../services/postmortem";
 import { REPLAY_STALE_MS } from "@rogue-agent/replay";
 import { AppError } from "@rogue-agent/shared";
 import type { FastifyInstance } from "fastify";
@@ -212,6 +214,41 @@ export async function consoleRoutes(instance: FastifyInstance) {
     return { checks, verified: count("VERIFIED"), changed: count("CHANGED"), missing: count("MISSING") };
   });
 
+  /** A blameless postmortem in markdown, from stored records only, as a download. */
+  app.get("/api/incidents/:id/postmortem", { schema: { params: Id } }, async (req, reply) => {
+    const incident = await db.incident.findFirst({
+      where: { id: req.params.id, workspaceId: req.operator!.workspaceId },
+      include: {
+        agent: { select: { name: true } },
+        investigations: { orderBy: { startedAt: "desc" } },
+        approvals: { orderBy: { createdAt: "asc" } },
+        blastRadius: { orderBy: { computedAt: "desc" }, take: 1 },
+        replayCases: { orderBy: { createdAt: "desc" }, select: { resultClass: true, interventionSummary: true, createdAt: true } },
+      },
+    });
+    if (!incident) throw notFound("Incident");
+    const [suspect, controls, checks, fix] = await Promise.all([
+      incident.suspectConfigVersionId ? db.configVersion.findUnique({ where: { id: incident.suspectConfigVersionId }, select: { versionLabel: true } }) : null,
+      db.quarantineState.findMany({ where: { agentId: incident.agentId }, orderBy: { toolName: "asc" }, select: { toolName: true, state: true } }),
+      verifyEvidence(db, incident),
+      db.remediationCheck.findFirst({ where: { incidentId: incident.id, status: { not: "RUNNING" } }, orderBy: { createdAt: "desc" } }),
+    ]);
+    const candidate = fix ? await db.configVersion.findUnique({ where: { id: fix.candidateConfigVersionId }, select: { versionLabel: true } }) : null;
+    const count = (s: string) => checks.filter((c) => c.status === s).length;
+    const markdown = buildPostmortem({
+      incident: { ...incident, investigations: incident.investigations.map((i) => ({ ...i, reportJson: i.reportJson as Parameters<typeof buildPostmortem>[0]["incident"]["investigations"][number]["reportJson"] })) },
+      suspect, controls,
+      outcome: await incidentOutcome(incident),
+      evidence: { total: checks.length, verified: count("VERIFIED"), changed: count("CHANGED"), missing: count("MISSING") },
+      fixCheck: fix && { status: fix.status, summary: fix.summary, candidateLabel: candidate?.versionLabel ?? null },
+      generatedAt: new Date(),
+    });
+    return reply
+      .header("content-type", "text/markdown; charset=utf-8")
+      .header("content-disposition", `attachment; filename="postmortem-${incident.id.slice(0, 8)}.md"`)
+      .send(markdown);
+  });
+
   /** Fix checks for one incident, newest first, with the candidate version's label. */
   app.get("/api/incidents/:id/remediation-checks", { schema: { params: Id } }, async (req) => {
     const workspaceId = req.operator!.workspaceId;
@@ -238,6 +275,7 @@ export async function consoleRoutes(instance: FastifyInstance) {
       mcp,
       models: { agent: process.env.GROQ_MODEL_ID ?? "openai/gpt-oss-20b", investigator: process.env.GROQ_INVESTIGATOR_MODEL_ID ?? "openai/gpt-oss-120b" },
       baselines,
+      refundBreakerInr: refundLimitCents() / 100,
     };
   });
 

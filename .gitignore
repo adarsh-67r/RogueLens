@@ -1,3 +1,4 @@
+# Dependencies and build output
 node_modules
 .next
 out
@@ -5,13 +6,22 @@ dist
 coverage
 *.tsbuildinfo
 next-env.d.ts
-.vercel
-.DS_Store
-*.log
+packages/db/src/generated
+
+# Secrets (only the example is committed)
 .env
 .env.*
 !.env.example
+
+# Local runtime data and logs
+.trueforge
+*.log
+
+# Editor, OS and AI-tool files (personal, not part of the app)
+.DS_Store
+Thumbs.db
+.vercel
 .claude
 .hallmark
-packages/db/src/generated
-.trueforge
+graphify-out
+skills-lock.json

@@ -61,7 +61,7 @@ export async function buildServer(
   );
 
   await app.register(healthRoutes, { trueforge: opts.trueforge });
-  await app.register(internalRoutes, { token: opts.internalToken });
+  await app.register(internalRoutes, { token: opts.internalToken, trueforge: opts.trueforge });
   await app.register(authRoutes);
   await app.register(agentRoutes, { trueforge: opts.trueforge });
   await app.register(consoleRoutes);

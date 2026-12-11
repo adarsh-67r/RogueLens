@@ -141,7 +141,20 @@ export function investigatorPrompt(incident: { id: string; agentId: string; trig
 }
 
 /** Starts (or resumes after a crash) an investigation. Returns once the TrueForge turn is running. */
-export async function startInvestigation(prisma: PrismaClient, tf: TrueForgeAdapter, incidentId: string, actorId: string) {
+/**
+ * The detector just opened this incident: investigate without waiting for someone to click. Only the first time
+ * (once anything has run, retrying is the operator's call), and the freeze still pauses for a human.
+ */
+export async function autoInvestigate(prisma: PrismaClient, tf: TrueForgeAdapter, incidentId: string, prepare: () => Promise<unknown> = registerInvestigatorRuntime) {
+  if (process.env.AUTO_INVESTIGATE === "false") return null;
+  const incident = await prisma.incident.findUnique({ where: { id: incidentId }, include: { _count: { select: { investigations: true } } } });
+  if (!incident || ["RESOLVED", "DISMISSED"].includes(incident.status) || incident._count.investigations > 0) return null;
+  // TrueForge down is not fatal: the investigation falls back to a rules report, as the button does.
+  await prepare().catch((err) => console.warn(`[investigator] runtime unavailable: ${err instanceof Error ? err.message : err}`));
+  return startInvestigation(prisma, tf, incidentId, "drift-detector", "SYSTEM");
+}
+
+export async function startInvestigation(prisma: PrismaClient, tf: TrueForgeAdapter, incidentId: string, actorId: string, actorType: "OPERATOR" | "SYSTEM" = "OPERATOR") {
   const incident = await prisma.incident.findUniqueOrThrow({ where: { id: incidentId } });
   const running = await prisma.investigation.findFirst({ where: { incidentId, status: { in: ["QUEUED", "RUNNING"] } } });
   // A paused approval resumes from its stored runtime; anything else this old lost its process (API restart).
@@ -156,7 +169,7 @@ export async function startInvestigation(prisma: PrismaClient, tf: TrueForgeAdap
     data: { workspaceId: incident.workspaceId, incidentId, status: "RUNNING", currentStage: "SPECIALISTS", tokenBudget: 16000, toolCallBudget: 6 },
   });
   await prisma.incident.update({ where: { id: incidentId }, data: { status: "INVESTIGATING" } });
-  await appendAudit(prisma, { workspaceId: incident.workspaceId, actorType: "OPERATOR", actorId, action: "INVESTIGATION_STARTED", resourceType: "Investigation", resourceId: inv.id, evidenceRefs: [`incident:${incidentId}`] });
+  await appendAudit(prisma, { workspaceId: incident.workspaceId, actorType, actorId, action: "INVESTIGATION_STARTED", resourceType: "Investigation", resourceId: inv.id, evidenceRefs: [`incident:${incidentId}`] });
 
   void runInvestigation(prisma, tf, inv.id).catch(async (err) => {
     await prisma.investigation.update({ where: { id: inv.id }, data: { status: "FAILED", errorCode: "INTERNAL_ERROR", errorMessage: String(err).slice(0, 1000), completedAt: new Date() } });

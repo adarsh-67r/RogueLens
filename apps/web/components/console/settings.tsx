@@ -12,7 +12,7 @@ type Thresholds = {
   learned?: { fromVersion: string; sampleSize: number; latencyP95Ms: number | null; toolErrorRate: number };
 };
 type Settings = {
-  demoMode: boolean; mcp: string; models: { agent: string; investigator: string };
+  demoMode: boolean; mcp: string; models: { agent: string; investigator: string }; refundBreakerInr: number;
   baselines: {
     id: string; windowSpec: string; minSampleSize: number; refundRateBaseline: number; escalationRateBaseline: number; isSeeded: boolean; validFrom: string;
     thresholdsJson: Thresholds; agent: { id: string; name: string }; configVersion: { versionLabel: string };
@@ -79,6 +79,14 @@ export function SettingsView() {
           </div>
         </Card>
       </div>
+
+      <h2 className="mt-12 mb-4 text-title font-medium">Spend limit</h2>
+      <Card>
+        <div className="divide-y divide-border">
+          <Row k="Refunds per agent in any 10 minutes" v={`₹${s.refundBreakerInr.toLocaleString("en-IN")}`} />
+          <Row k="Past the limit" v="issue_refund needs approval, and an incident opens. No model involved." />
+        </div>
+      </Card>
 
       <h2 className="mt-12 mb-4 text-title font-medium">When the drift detector fires</h2>
       <p className="mb-4 max-w-3xl text-data text-muted">Each signal has its own severity. An incident opens only for MEDIUM or HIGH; two different MEDIUM signals together make it HIGH. A learned baseline refuses a version that is an incident&rsquo;s suspect.</p>

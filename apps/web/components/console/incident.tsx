@@ -5,7 +5,8 @@ import { useEffect, useState, type ReactNode } from "react";
 import { api, fmtDate, fmtDuration, fmtTime, money, moneyWhole, usePoll } from "@/lib/api";
 import { signalLabel } from "@/lib/labels";
 import { ApprovalPanel, ApprovalRow, type Approval } from "./approval-panel";
-import { Badge, Button, Card, Empty, ErrorNote, Lead, Loading, PageHeader, ResponseTrack, Stat, Stats, Status, Tabs, type TrackState, type TrackStep } from "./ui";
+import { Copy, FileDown } from "lucide-react";
+import { Badge, Button, buttonClass, Card, Empty, ErrorNote, Lead, Loading, PageHeader, ResponseTrack, Stat, Stats, Status, Tabs, type TrackState, type TrackStep } from "./ui";
 
 type Finding = { status: string; findings: string[]; evidenceRefs: string[]; missingEvidence: string[]; limitations: string[] };
 type Report = {
@@ -241,18 +242,19 @@ export function IncidentView() {
     <>
       <PageHeader
         crumbs={<><Link href="/app/incidents" className="hover:text-foreground">Incidents</Link> / {incident.agent.name}</>}
-        title={`${incident.agent.name} ${resolved ? "issued" : "is issuing"} refunds the policy forbids`}
+        title={incident.triggerSignal === "POLICY_INELIGIBLE_REFUND" ? `${incident.agent.name} ${resolved ? "issued" : "is issuing"} refunds the policy forbids` : `${incident.agent.name}: ${signalLabel(incident.triggerSignal).toLowerCase()}`}
         meta={<>
           <Status value={incident.status} />
           <Status value={incident.severity} />
           <span>Opened {fmtDate(incident.createdAt)}</span>
           {suspect && <span>Suspect version <span className="font-semibold text-foreground">{suspect.versionLabel}</span></span>}
         </>}
-        actions={live && (
-          <Button onClick={replay} busy={busy === "replay"} disabled={replayRunning} title={replayRunning ? "A replay is still running; open it from the Replay tab." : undefined}>
+        actions={<>
+          {report && <PostmortemActions incidentId={incident.id} />}
+          {live && <Button onClick={replay} busy={busy === "replay"} disabled={replayRunning} title={replayRunning ? "A replay is still running; open it from the Replay tab." : undefined}>
             {replayRunning ? "Replay running…" : "Replay a wrong decision"}
-          </Button>
-        )}
+          </Button>}
+        </>}
       />
       <ErrorNote error={actionError} />
 
@@ -472,6 +474,29 @@ export function IncidentView() {
           </>
         )}
       </div>
+    </>
+  );
+}
+
+/** The postmortem the API builds from stored records: download it, or copy it to paste into a doc or ticket. */
+function PostmortemActions({ incidentId }: { incidentId: string }) {
+  const [copied, setCopied] = useState<"idle" | "copied" | "failed">("idle");
+  const url = `/api/incidents/${incidentId}/postmortem`;
+  async function copy() {
+    try {
+      const res = await fetch(url, { credentials: "same-origin" });
+      if (!res.ok) throw new Error(String(res.status));
+      await navigator.clipboard.writeText(await res.text());
+      setCopied("copied");
+    } catch {
+      setCopied("failed");
+    }
+    setTimeout(() => setCopied("idle"), 2500);
+  }
+  return (
+    <>
+      <a href={url} download className={buttonClass()}><FileDown aria-hidden className="size-4" />Download postmortem</a>
+      <Button onClick={copy}><Copy aria-hidden className="size-4" /><span aria-live="polite">{copied === "copied" ? "Copied" : copied === "failed" ? "Copy failed" : "Copy as markdown"}</span></Button>
     </>
   );
 }

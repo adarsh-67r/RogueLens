@@ -33,6 +33,21 @@ chain linked. One request fell back to NVIDIA when Groq was rate limited. This c
   also need a sandbox provider, which on Windows means Daytona. The investigation runs without it (as designed). Don't
   list the skill as a working capability unless Daytona is set up.
 
+## Full rehearsal and pre-submission pass (2026-12-10 evening, 2026-12-11)
+
+- **Full rehearsal passed** (second attempt, mostly on the NVIDIA fallback): v2's 2 bad refunds, incident, MODEL report,
+  8 of 8 evidence verified, replay SUPPORTED_DIFFERENCE (3+3), 3 refunds blocked while frozen, fix check PASSED,
+  rollback, unfreeze, audit chain linked.
+- **First attempt failed because the MCP server died** with no stack trace (TrueForge: ECONNREFUSED 127.0.0.1:4100), so
+  the investigator fell back to rules and replay failed. Not root-caused; mitigated by `pnpm demo`, which runs the
+  services without file watching and restarts any that exits (verified by killing the MCP server: back in about 5 s).
+- **Neon blips give a 500** on a status request (P1001 in `requireAuth`). The console's polling retries; scripts must too.
+- **Landing page claims corrected** after the landing merge: the replay section said "in a sandbox" and quoted
+  "34 of 37 bad refunds", which the demo doesn't produce. It now states the real case_019 result.
+- **Investigation now starts automatically** when the detector opens an incident (`autoInvestigate`, tested in
+  `lifecycle.test.ts`). Known limit: two executions finishing at the same instant could both start one; batches run
+  cases one at a time, so the demo can't hit it.
+
 ## Open findings, most severe first
 
 | # | Severity | Finding | Recommendation |

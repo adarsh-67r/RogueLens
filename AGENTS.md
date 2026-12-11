@@ -158,6 +158,17 @@ Local stack: `pnpm trueforge` (TrueForge :8790 + Groq relay :4300, data in gitig
 - **Fallback model provider (2026-12-10):** if Groq's daily limit is hit, the relay sends chat requests to an optional
   OpenAI-compatible provider (`FALLBACK_API_KEY`, `FALLBACK_MODEL`, `FALLBACK_BASE_URL`; NVIDIA by default). It answers with a
   different model and records still name the Groq one, so don't trust a replay comparison made while it was in use.
+- **Automatic investigation (2026-12-11):** when the detector opens a new incident, `autoInvestigate()` starts the
+  investigation (audit actor SYSTEM `drift-detector`), once per incident; the Investigate button stays for retries.
+  The freeze still pauses for human approval. `AUTO_INVESTIGATE=false` turns it off.
+- **Spend circuit breaker (2026-12-11):** a fixed rule in `evaluateGuard` (no model): once an agent's refunds in the last 10
+  minutes reach `REFUND_BREAKER_INR` (default 50,000, above anything the demo issues), `issue_refund` moves ALLOW →
+  REQUIRE_APPROVAL, an incident opens (`SPEND_LIMIT`) and is investigated, and the guard leaves a bound RESTORE_TOOL
+  approval. It only tightens; BLOCK is decided first.
+- **Postmortem export (2026-12-11):** `GET /api/incidents/:id/postmortem` returns markdown built by `buildPostmortem()`
+  from stored records only (no model call); the incident page has Download and Copy buttons once a report exists.
+- **`pnpm demo`** (`scripts/demo.mjs`) runs the four services without file watching and restarts any that exits (the MCP
+  server once died mid-rehearsal with no stack trace).
 - **TrueForge SSRF guard** blocks loopback MCP URLs; `pnpm trueforge` allowlists `127.0.0.1`/`localhost` only.
 - **Tool approval (verified live):** `requireApprovalForTools` pauses the turn with `tool.approval_required`;
   approve/deny via `respondToToolApproval`. Denied tools never run. The monitored refund agent sets it to `[]`

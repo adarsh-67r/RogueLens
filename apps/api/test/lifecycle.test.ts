@@ -3,6 +3,7 @@ import type { NormalizedRuntimeEvent, TrueForgeAdapter } from "@rogue-agent/true
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildServer, type App } from "../src/server";
 import { runDriftDetection } from "../src/services/drift-detector";
+import { autoInvestigate } from "../src/services/investigator";
 
 // The whole incident lifecycle through the real API, database, guard and approvals. Only the TrueForge runtime is
 // scripted: it asks to quarantine issue_refund, waits for the human, then (like the real /control MCP tool) applies the
@@ -87,7 +88,14 @@ describe.skipIf(!hasDb)("incident lifecycle", () => {
   it("investigates, pauses for approval, freezes, reports, rolls back and unfreezes", async () => {
     expect(await guard()).toMatchObject({ allow: true });
 
-    expect((await api("POST", `/api/incidents/${ids.incidentId}/investigations`)).statusCode).toBe(202);
+    // The detector's new incident starts an investigation on its own, once; the button returns the same run.
+    const tf = scriptedTrueForge(prisma, () => ids);
+    const auto = await autoInvestigate(prisma, tf, ids.incidentId, async () => {});
+    expect(auto).toMatchObject({ status: "RUNNING" });
+    expect(await autoInvestigate(prisma, tf, ids.incidentId, async () => {})).toBeNull();
+    const clicked = await api("POST", `/api/incidents/${ids.incidentId}/investigations`);
+    expect(clicked.statusCode).toBe(202);
+    expect(clicked.json().investigationId).toBe(auto!.id);
     await expect.poll(incidentStatus, { timeout: 30_000, interval: 300 }).toBe("AWAITING_APPROVAL");
     expect(await pending()).toMatchObject({ actionType: "QUARANTINE_TOOL", toolName: "issue_refund" });
     expect(await guard()).toMatchObject({ allow: true }); // nothing irreversible before the human decides

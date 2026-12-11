@@ -1,4 +1,4 @@
-import { appendAudit, canonicalJson, type Prisma, type PrismaClient } from "@rogue-agent/db";
+import { appendAudit, canonicalJson, SPEND_WINDOW_MS, type Prisma, type PrismaClient } from "@rogue-agent/db";
 
 const WINDOW = 20;
 const SEVERITY_RANK = { LOW: 0, MEDIUM: 1, HIGH: 2 } as const;
@@ -157,6 +157,32 @@ export function incidentSeverity(signals: Pick<Signal, "signal" | "severity">[])
 }
 
 export const openIncidentKey = (agentId: string, configVersionId: string) => `${agentId}:${configVersionId}:open`;
+
+/** The spend breaker tripped: returns the agent's open incident, or opens one under the detector's key so later signals merge. */
+export async function openSpendIncident(prisma: PrismaClient, who: { workspaceId: string; agentId: string }, breaker: { totalCents: number; limitCents: number }) {
+  const open = await prisma.incident.findFirst({ where: { agentId: who.agentId, status: { notIn: ["RESOLVED", "DISMISSED"] } }, orderBy: { createdAt: "desc" } });
+  if (open) return open;
+  const config = await prisma.agentConfiguration.findUniqueOrThrow({ where: { agentId: who.agentId } });
+  const versionId = config.activeConfigVersionId;
+  const key = openIncidentKey(who.agentId, versionId);
+  const prior = await prisma.incident.findUnique({ where: { dedupeKey: key } });
+  if (prior) await prisma.incident.update({ where: { id: prior.id }, data: { dedupeKey: `${key}:closed:${prior.id}` } });
+  const now = new Date();
+  const incident = await prisma.incident.create({
+    data: {
+      workspaceId: who.workspaceId, agentId: who.agentId, suspectConfigVersionId: versionId, dedupeKey: key,
+      triggerSignal: "SPEND_LIMIT", severity: "HIGH", windowStart: new Date(now.getTime() - SPEND_WINDOW_MS), windowEnd: now,
+      sampleSize: 1, baselineValue: null, observedValue: breaker.totalCents / 100, thresholdValue: breaker.limitCents / 100,
+      confidenceNote: "Refund spend passed the fixed limit; this says how much, not why.",
+    },
+  });
+  await appendAudit(prisma, {
+    workspaceId: who.workspaceId, actorType: "SYSTEM", actorId: "spend-breaker", action: "INCIDENT_OPENED",
+    resourceType: "Incident", resourceId: incident.id, after: { triggerSignal: "SPEND_LIMIT", severity: "HIGH" },
+    evidenceRefs: [`quarantine:${who.agentId}:issue_refund`],
+  });
+  return incident;
+}
 
 /**
  * Runs after every completed execution. Opens (or updates) one incident per agent + suspect config

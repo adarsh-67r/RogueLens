@@ -1,8 +1,30 @@
-# HANDOFF (2026-12-10, 09:10 IST)
+# HANDOFF (2026-12-11)
+
+Read this, then `CLAUDE.md` (it loads `AGENTS.md`: rules, decisions, design system).
+
+**Deadline:** submission closes **12 Dec 2026, 23:59 IST**. Teammates own the deck, Agent Card and video; give them
+`docs/submission-facts.md` (verified facts, rehearsal numbers, what not to claim).
+
+## Current state (2026-12-11)
+- **Run it:** `pnpm demo` starts all four services in one terminal and restarts any that crash. It runs API and MCP
+  **without file watching**: restart it after changing code.
+- **Full live rehearsal passed twice** (2026-12-10 mostly on the NVIDIA fallback, 2026-12-11 on Groq): bad v2 refunds,
+  incident, model report, evidence 8/8, replay SUPPORTED_DIFFERENCE, blocked refunds while frozen, fix check PASSED,
+  rollback, unfreeze, audit chain intact. Script: `docs/demo-script.md`.
+- **New today:** the investigation starts automatically when an incident opens (verified live: approval request 22 s
+  after the bad refund, no clicks). Landing page replay copy corrected to real demo data.
+- **Also new today:** spend circuit breaker (`REFUND_BREAKER_INR`, verified live with a ₹3,000 limit) and the postmortem
+  download on the incident page (verified live). Repo cleanup: `graphify-out/` and `skills-lock.json` untracked, unused
+  `button-link.tsx` removed, README has a repo layout.
+- Checks: `pnpm test` 143/143 plus 1 new postmortem test, typecheck clean, lint 0 errors, web build passes.
+- Dev DB was reset after the last check (v1, no runs).
+- Open: the triage skill doesn't load (TrueForge needs a sandbox); MCP server crash not root-caused (restart covers it).
+
+## Older notes (2026-12-10)
 
 Read this, then `CLAUDE.md` (it loads `AGENTS.md`: rules, decisions, design system). For symbol-level questions use
 graphify (`graphify query "..."`; code graph rebuilt 2026-12-10 09:10, refresh with `graphify update .`).
-`graphify-out/` is tracked in git, so a rebuild shows up in `git status`. Don't re-read the whole repo.
+`graphify-out/` is local only (gitignored since 2026-12-11). Don't re-read the whole repo.
 
 **Deadline:** product ready by **11 Dec 2026, 23:59 IST** (submission closes 12 Dec 23:59 IST).
 Teammates own the deck and video. This work is only the product.

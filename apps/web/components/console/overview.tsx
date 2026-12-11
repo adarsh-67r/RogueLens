@@ -25,7 +25,7 @@ const STEPS = [
   { title: "Baseline on v1", text: "The refund agent handles normal cases." },
   { title: "Ship v2", text: "A prompt change goes live." },
   { title: "v2 handles traffic", text: "RogueLens watches every decision." },
-  { title: "Investigate and contain", text: "You approve the freeze." },
+  { title: "Investigate and contain", text: "RogueLens investigates on its own; you approve the freeze." },
 ];
 
 export function OverviewView() {

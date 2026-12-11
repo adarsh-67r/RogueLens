@@ -12,6 +12,25 @@ Synthetic data only.
 > is [`docs/architecture.md`](docs/architecture.md) and the build plan is [`docs/plan.md`](docs/plan.md).
 > Read `AGENTS.md` first. This README only covers getting the project running.
 
+## Repository layout
+
+```text
+apps/
+  web/                Next.js console (/app) and landing page (/)
+  api/                Fastify API: detector, investigator, approvals, replay, spend breaker, postmortem
+  mcp-server/         MCP tools: business (refund agent), evidence, control (freeze), replay (snapshot only)
+packages/
+  db/                 Prisma schema, migrations, seed and reset, guard, audit chain, evidence provenance
+  shared/             Zod schemas, refund policy, redaction, error codes
+  trueforge-adapter/  The only code that imports the TrueForge SDK
+  replay/             Decision snapshots, counterfactual replay, fix checks
+agents/refund-agent/  v1 and v2 configs of the monitored agent (v2 carries the flaw)
+fixtures/             Synthetic customers, orders, cases and expected outcomes
+skills/               incident-triage SKILL.md (does not load yet: TrueForge needs a sandbox)
+scripts/              pnpm demo (whole stack), TrueForge launcher, Groq relay with fallback
+docs/                 Architecture, plan, demo script, audit, submission facts
+```
+
 ## What you need before you start
 
 Nothing secret is committed, so each teammate sets up their own copy of these. All are free.
@@ -86,7 +105,14 @@ pnpm test           # expect 55 passing; the database suites need TEST_DATABASE_
 
 ## Running it
 
-The project is four local processes. Open **four terminals** at the repo root and start them in this order:
+The project is four local processes. The simplest way is one command, which starts all four, labels their logs and
+restarts any that crashes (Ctrl+C stops them all):
+
+```bash
+pnpm demo
+```
+
+To work on the code with file watching instead, open **four terminals** at the repo root and start them in this order:
 
 ```bash
 pnpm trueforge      # 1. TrueForge agent runtime on :8790, plus the Groq relay on :4300

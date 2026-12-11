@@ -20,6 +20,7 @@ const SIGNAL: Record<string, string> = {
   REFUND_RATE_SPIKE: "Refund rate jumped",
   ESCALATION_RATE_DROP: "Fewer cases sent to a human",
   WRITE_TOOL_ANOMALY: "A write tool was called too often",
+  SPEND_LIMIT: "Refunds passed the spend limit",
   TOOL_LOOP: "A tool call repeated in a loop",
   TOOL_ERROR_RATE: "Tool errors rose",
   LATENCY_SPIKE: "Runs slowed down",
@@ -30,6 +31,7 @@ export const signalLabel = (v: string) => SIGNAL[v] ?? humanize(v);
 
 const AUDIT: Record<string, string> = {
   INCIDENT_OPENED: "Incident opened",
+  SPEND_BREAKER_TRIPPED: "Spend limit reached: refunds need approval",
   INVESTIGATION_STARTED: "Investigation started",
   INVESTIGATION_COMPLETED: "Investigation finished",
   APPROVAL_REQUESTED: "Approval requested",

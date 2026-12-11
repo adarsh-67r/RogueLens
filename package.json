@@ -14,6 +14,7 @@
     "db:migrate": "pnpm --filter @rogue-agent/db migrate",
     "db:seed": "pnpm --filter @rogue-agent/db seed",
     "db:reset": "pnpm --filter @rogue-agent/db reset",
+    "demo": "node scripts/demo.mjs",
     "trueforge": "node scripts/start-trueforge.mjs",
     "dev:mcp": "pnpm --filter @rogue-agent/mcp-server dev"
   },
