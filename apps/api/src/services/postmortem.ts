@@ -5,6 +5,7 @@
 type Report = {
   origin?: string;
   fallbackModel?: string;
+  rootCause?: { category: string; status: string; basis: string; ruledOut: string[] };
   summary?: string;
   facts?: { statement: string; evidenceRefs?: string[] }[];
   hypotheses?: { statement: string; confidence?: number; limitations?: string[] }[];
@@ -67,6 +68,10 @@ export function buildPostmortem(p: PostmortemInput): string {
     line(report.origin === "RULES_FALLBACK"
       ? "_This report is rule-based (the model was unavailable): it shows correlation, not proof of cause._"
       : "_Written by the investigator model; every fact below cites a stored record._");
+    if (report.rootCause) {
+      line();
+      line(`**Root cause:** ${report.rootCause.category.toLowerCase().replace(/_/g, " ")} (${report.rootCause.status.toLowerCase()}). ${report.rootCause.basis}${report.rootCause.ruledOut.length ? ` Unchanged, so ruled out: ${report.rootCause.ruledOut.join(", ")}.` : ""}`);
+    }
     if (report.fallbackModel) line(`_A fallback model (${report.fallbackModel}) answered during this investigation, not necessarily the configured one._`);
   }
   if (incident.confidenceNote) {

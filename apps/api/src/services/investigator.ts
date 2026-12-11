@@ -1,5 +1,5 @@
 import { appendAudit, approvalPayloadHash, captureEvidence, type Prisma, type PrismaClient, isTelemetryAgent } from "@rogue-agent/db";
-import { extractJsonObject, InvestigationReport } from "@rogue-agent/shared";
+import { extractJsonObject, InvestigationReport, type ConfigDiff } from "@rogue-agent/shared";
 import {
   configureGroqProvider,
   registerGitSkill,
@@ -8,7 +8,9 @@ import {
   toResourceName,
   type TrueForgeAdapter,
 } from "@rogue-agent/trueforge-adapter";
+import { WRITE_BURST_MIN } from "./drift-detector";
 import { parseToolOutput } from "./flight-recorder";
+import { classifyRootCause } from "./root-cause";
 import { SPECIALISTS, type SpecialistResult } from "./specialists";
 
 export const CONTROL_MCP_SERVER = "roguelens-control";
@@ -101,6 +103,16 @@ const telemetry = (f: Findings) => {
   return d.telemetry ? d : null;
 };
 
+function rootCause(f: Findings) {
+  const { diff } = f.CONFIGURATION.data as { diff?: ConfigDiff };
+  const ext = f.BEHAVIOUR.data as { telemetry?: boolean; maxRepeats?: number; repeatsBefore?: number; runsBefore?: number };
+  const { suspect, previous } = f.BEHAVIOUR.data as { suspect?: { ineligibleRefunds: number }; previous?: { decisions: number; ineligibleRefunds: number } | null };
+  const repeated = (n = 0) => (n >= WRITE_BURST_MIN ? 1 : 0);
+  return classifyRootCause(ext.telemetry
+    ? { diff, badNow: repeated(ext.maxRepeats), badBefore: repeated(ext.repeatsBefore), runsBefore: ext.runsBefore ?? 0 }
+    : { diff, badNow: suspect?.ineligibleRefunds ?? 0, badBefore: previous?.ineligibleRefunds ?? 0, runsBefore: previous?.decisions ?? 0 });
+}
+
 /** Deterministic report from the specialists' evidence: used when the model's report is missing or invalid. */
 export function fallbackReport(incidentId: string, agentId: string, f: Findings, why: string): InvestigationReport {
   const beh = f.BEHAVIOUR.data as { suspect?: { ineligibleRefunds: number; skippedPolicyCheckPct: number } };
@@ -140,6 +152,7 @@ export function fallbackReport(incidentId: string, agentId: string, f: Findings,
     missingEvidence: [why, ...f.BEHAVIOUR.missingEvidence, ...f.CONFIGURATION.missingEvidence, ...f.IMPACT.missingEvidence],
     replayCaseIds: [],
     origin: "RULES_FALLBACK",
+    rootCause: rootCause(f),
     limitations: [...f.BEHAVIOUR.limitations, ...f.CONFIGURATION.limitations, ...f.IMPACT.limitations],
     recommendedAction: hypotheses.length
       ? { action: "QUARANTINE_TOOL", agentId, toolName: tool, reason: text.reason, evidenceRefs: hypotheses[0].supportingEvidenceRefs, expiresInMinutes: APPROVAL_TTL_MIN }
@@ -370,6 +383,7 @@ export function parseModelReport(text: string, incidentId: string, agentId: stri
     recommendedAction: action ? { ...action, action: upper(action.action), agentId, evidenceRefs: refs(action.evidenceRefs) } : undefined,
     behaviourFindings: toFinding(f.BEHAVIOUR), configurationFindings: toFinding(f.CONFIGURATION), impactFindings: toFinding(f.IMPACT),
     origin: "MODEL",
+    rootCause: rootCause(f), // ours too: overrides anything the model sent
     fallbackModel: undefined, // ours to set, never the model's
     createdAt: new Date().toISOString(),
   });

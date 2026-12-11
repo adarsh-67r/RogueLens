@@ -7,6 +7,12 @@ Read this, then `CLAUDE.md` (it loads `AGENTS.md`: rules, decisions, design syst
 
 ## Current state (2026-12-11)
 
+- **Root cause is named** by fixed rules (`root-cause.ts`) and **"Did the fix work?"** watches runs after a rollback or
+  unfreeze (`recovery.ts`, 3 clean runs = recovered).
+- **Groq limits are per account, not per key:** a new key from the same account has the same 200,000 tokens/day per model.
+  It refills slowly (about 8,000 an hour for `gpt-oss-20b`).
+- **Don't run `pnpm test` while someone else is:** a shared `TEST_DATABASE_URL` gets wiped mid-run (foreign key errors).
+
 - **Investigator looks up evidence itself**; each lookup shows on the incident page Timeline tab.
 - **Second agent:** with the stack up, `pnpm sample-agent --fault` plays a scripted stock-reorder agent (no model) that
   repeats a purchase order. RogueLens opens an incident and asks to freeze `create_purchase_order`; approve, run it again and

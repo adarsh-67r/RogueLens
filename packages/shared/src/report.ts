@@ -9,6 +9,15 @@ export const SpecialistFinding = z.object({
 });
 export type SpecialistFinding = z.infer<typeof SpecialistFinding>;
 
+/** The kind of cause, named by fixed rules (root-cause.ts), never by the model. */
+export const RootCause = z.object({
+  category: z.enum(["PROMPT_CHANGE", "MODEL_CHANGE", "MODEL_PARAMETER_CHANGE", "TOOL_CHANGE", "POLICY_CHANGE", "CONTEXT_CHANGE", "UNKNOWN"]),
+  status: z.enum(["SUPPORTED", "POSSIBLE", "CONTRADICTED", "UNRESOLVED"]),
+  basis: z.string(),
+  ruledOut: z.array(z.string()),
+});
+export type RootCause = z.infer<typeof RootCause>;
+
 /** docs/architecture.md §8.2 InvestigationReport. The model's output is parsed against this; never trusted raw. */
 export const InvestigationReport = z.object({
   incidentId: z.string(),
@@ -41,6 +50,8 @@ export const InvestigationReport = z.object({
       expiresInMinutes: z.number().optional(),
     })
     .optional(),
+  /** Set by RogueLens. Absent on reports stored before 2026-12-11. */
+  rootCause: RootCause.optional(),
   /** Set by RogueLens, never by the model: who wrote the narrative. Absent on reports stored before 2026-12-10. */
   origin: z.enum(["MODEL", "RULES_FALLBACK"]).optional(),
   /** Set by RogueLens: a fallback model answered during this investigation, so the narrative may not be the configured model's. */

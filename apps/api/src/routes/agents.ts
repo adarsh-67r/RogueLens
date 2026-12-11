@@ -5,7 +5,8 @@ import type { FastifyInstance } from "fastify";
 import type { ZodTypeProvider } from "fastify-type-provider-zod";
 import { z } from "zod";
 import { requireAuth } from "../plugins/require-auth";
-import { startRefundExecution } from "../services/refund-runner";
+import { registerInvestigatorRuntime } from "../services/investigator";
+import { registerBusinessMcp, startRefundExecution } from "../services/refund-runner";
 
 const AgentParams = z.object({ agentId: z.uuid() });
 
@@ -13,6 +14,10 @@ export async function agentRoutes(instance: FastifyInstance, opts: { trueforge?:
   const app = instance.withTypeProvider<ZodTypeProvider>();
   const trueforge = opts.trueforge ?? createTrueForgeAdapter();
   app.addHook("preHandler", requireAuth);
+  // TrueForge keeps its own copy of the model key, so hand it the current one once per API process. Skipped when a
+  // test supplies the adapter.
+  let registered: Promise<unknown> | undefined;
+  const ensureRuntime = () => (opts.trueforge ? Promise.resolve() : (registered ??= Promise.all([registerBusinessMcp(), registerInvestigatorRuntime()])));
 
   const loadAgent = async (agentId: string, workspaceId: string) => {
     const agent = await app.prisma.agent.findFirst({ where: { id: agentId, workspaceId } });
@@ -58,6 +63,8 @@ export async function agentRoutes(instance: FastifyInstance, opts: { trueforge?:
     async (req, reply) => {
       const { workspaceId, id: operatorId } = req.operator!;
       await loadAgent(req.params.agentId, workspaceId);
+      // Not fatal: the run itself reports a TrueForge problem, and the next one tries again.
+      await ensureRuntime().catch((err) => { registered = undefined; req.log.warn(err, "agent runtime unavailable"); });
       const run = await startRefundExecution(app.prisma, trueforge, {
         agentId: req.params.agentId,
         workspaceId,

@@ -54,5 +54,10 @@ describe.skipIf(!hasDb)("telemetry agent", () => {
     const decided = await app.inject({ method: "POST", url: `/api/approvals/${approval!.id}/decision`, headers: { cookie }, payload: { decision: "APPROVE", rationale: "stop the orders", expectedControlVersion: approval!.expectedControlVersion } });
     expect(decided.statusCode).toBe(200);
     expect(await check()).toMatchObject({ allow: false, result: { code: "TOOL_BLOCKED" } });
+
+    // Recovery check, on the seeded past incident: it was rolled back and has clean runs since.
+    const past = await prisma.incident.findFirstOrThrow({ where: { status: "RESOLVED" } });
+    const detail = (await app.inject({ method: "GET", url: `/api/incidents/${past.id}`, headers: { cookie } })).json();
+    expect(detail.recovery).toMatchObject({ state: "HEALTHY", bad: 0 });
   });
 });

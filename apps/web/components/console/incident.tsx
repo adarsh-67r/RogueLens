@@ -17,6 +17,7 @@ type Report = {
   limitations?: string[];
   origin?: "MODEL" | "RULES_FALLBACK";
   fallbackModel?: string;
+  rootCause?: { category: string; status: string; basis: string; ruledOut: string[] };
   recommendedAction?: { action: string; toolName?: string; reason: string };
 };
 /** The model's confidence is uncalibrated, so it is shown as words, never as a percentage. */
@@ -28,6 +29,11 @@ const LOOKUP: Record<string, string> = {
   get_agent_history: "Read the agent’s recent decisions", get_execution_trace: "Traced one run step by step", get_tool_call_history: "Checked its tool calls",
   get_prompt_versions: "Compared its prompt versions", get_related_incidents: "Looked for similar past incidents",
 };
+const CAUSE: Record<string, string> = {
+  PROMPT_CHANGE: "A prompt change", MODEL_CHANGE: "A model change", MODEL_PARAMETER_CHANGE: "A model settings change", TOOL_CHANGE: "A tool change",
+  POLICY_CHANGE: "A policy change", CONTEXT_CHANGE: "A runtime context change", UNKNOWN: "Cause not established",
+};
+const CAUSE_STATUS: Record<string, string> = { SUPPORTED: "Supported by evidence", POSSIBLE: "Possible", CONTRADICTED: "Evidence against", UNRESOLVED: "Unresolved" };
 type Investigation = { id: string; status: string; currentStage: string | null; errorCode: string | null; errorMessage: string | null; startedAt: string; completedAt: string | null; trueforgeSessionId: string | null; reportJson: Report | null; steps: Step[]; toolTraceJson?: Lookup[] };
 type Data = {
   incident: {
@@ -44,6 +50,7 @@ type Data = {
   outcome: Outcome;
   live: boolean;
   connected: boolean;
+  recovery: { state: "WAITING" | "HEALTHY" | "RECURRED"; since: string; runs: number; bad: number } | null;
 };
 type Outcome = { firstBadAt: string | null; detectedAt: string; containedAt: string | null; refundedInErrorCents: number | null; blockedAttempts: number; blockedCents: number };
 
@@ -140,7 +147,7 @@ export function IncidentView() {
   const now = useNow(running);
   if (!data) return error ? <ErrorNote error={error} /> : <Loading />;
 
-  const { incident, controls, suspect, memory, outcome, live, connected } = data;
+  const { incident, controls, suspect, memory, outcome, live, connected, recovery } = data;
   const inv = incident.investigations[0];
   const report = inv?.reportJson;
   const pending = incident.approvals.filter((a) => a.status === "PENDING");
@@ -290,6 +297,16 @@ export function IncidentView() {
             </Card>
             <div className="grid gap-6 lg:grid-cols-2">
               <Card title="Likely cause">
+                {report.rootCause && (
+                  <div className="border-b border-border px-6 py-5">
+                    <p className="flex flex-wrap items-center gap-3">
+                      <span className="text-title font-semibold text-foreground">{CAUSE[report.rootCause.category] ?? report.rootCause.category}</span>
+                      <Badge tone={report.rootCause.status === "SUPPORTED" ? "success" : "neutral"}>{CAUSE_STATUS[report.rootCause.status] ?? report.rootCause.status}</Badge>
+                    </p>
+                    <p className="mt-2 text-data text-muted text-pretty">{report.rootCause.basis}</p>
+                    {report.rootCause.ruledOut.length > 0 && <p className="mt-2 text-label text-subtle">Unchanged, so ruled out: {report.rootCause.ruledOut.join(", ")}.</p>}
+                  </div>
+                )}
                 <ul className="flex flex-col gap-5 px-6 py-5">
                   {report.hypotheses.slice(0, 2).map((h) => (
                     <li key={h.statement}>
@@ -319,6 +336,19 @@ export function IncidentView() {
             </div>
           </Card>
         ))}
+
+        {tab === "summary" && recovery && (
+          <Card title="Did the fix work?" action={<Badge tone={recovery.state === "HEALTHY" ? "success" : recovery.state === "RECURRED" ? "danger" : "neutral"}>{recovery.state === "HEALTHY" ? "Recovered" : recovery.state === "RECURRED" ? "It happened again" : "Watching"}</Badge>}>
+            <p className="px-6 py-5 text-data text-foreground text-pretty">
+              {recovery.state === "RECURRED"
+                ? `${recovery.bad} of ${recovery.runs} run(s) since the fix did the same wrong thing.`
+                : recovery.state === "HEALTHY"
+                  ? `${recovery.runs} runs since the fix, none repeated the problem.`
+                  : `${recovery.runs} clean run(s) since the fix. RogueLens needs 3 before it calls this recovered.`}
+              <span className="mt-1 block text-label text-muted">Counting runs since {fmtDate(recovery.since)}.</span>
+            </p>
+          </Card>
+        )}
 
         {tab === "summary" && blast && (
           <Card title="Who was affected">

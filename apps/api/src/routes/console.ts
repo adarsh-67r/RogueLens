@@ -1,3 +1,4 @@
+import { checkRecovery } from "../services/recovery";
 import { executionCompleteness, LIVE_AGENT_SLUGS, TELEMETRY_AGENT_SLUG, resolveEvidence, verifyEvidence } from "@rogue-agent/db";
 import { refundLimitCents } from "./internal";
 import { buildPostmortem } from "../services/postmortem";
@@ -148,7 +149,7 @@ export async function consoleRoutes(instance: FastifyInstance) {
     ]);
     const { slug } = await db.agent.findUniqueOrThrow({ where: { id: incident.agentId }, select: { slug: true } });
     const live = (LIVE_AGENT_SLUGS as readonly string[]).includes(slug);
-    return { incident, controls, suspect, memory, outcome: await incidentOutcome(incident), live, connected: slug === TELEMETRY_AGENT_SLUG };
+    return { incident, controls, suspect, memory, outcome: await incidentOutcome(incident), recovery: await checkRecovery(db, incident), live, connected: slug === TELEMETRY_AGENT_SLUG };
   });
 
   /**

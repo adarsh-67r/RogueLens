@@ -167,6 +167,9 @@ Local stack: `pnpm trueforge` (TrueForge :8790 + Groq relay :4300, data in gitig
   both authenticated by a per-agent key (derived from `MCP_INTERNAL_TOKEN` unless `TELEMETRY_AGENT_KEY` is set; only its hash
   is stored). Only the tool-call signals apply to it; its bad release repeats one order, which opens an incident that goes
   through the same investigator, approval and freeze. Replay and fix checks are hidden for it.
+- **Root cause and recovery (2026-12-11):** the report's `rootCause` (category, status, what was ruled out) is set by fixed rules
+  from the config diff, never by the model. After an approved rollback or unfreeze, the incident shows whether newer runs
+  repeated the problem; it is read-only and closes nothing.
 - **Automatic investigation (2026-12-11):** when the detector opens a new incident, `autoInvestigate()` starts the
   investigation (audit actor SYSTEM `drift-detector`), once per incident; the Investigate button stays for retries.
   The freeze still pauses for human approval. `AUTO_INVESTIGATE=false` turns it off.

@@ -49,7 +49,7 @@ export async function behaviourSpecialist(prisma: PrismaClient, incident: Incide
       ],
       evidenceRefs: s.runs.slice(0, 8).map((r) => `execution:${r.id}`), missingEvidence: missing,
       limitations: ["RogueLens sees only what the agent reports over its telemetry API."],
-      data: { telemetry: true, agentName: agent.name, writeTool: s.worst?.tool, maxRepeats: s.worst?.n ?? 0 },
+      data: { telemetry: true, agentName: agent.name, writeTool: s.worst?.tool, maxRepeats: s.worst?.n ?? 0, runsBefore: p?.runs.length ?? 0, repeatsBefore: p?.worst?.n ?? 0 },
     };
   }
   const stats = async (configVersionId: string) => {
