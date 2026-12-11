@@ -22,10 +22,10 @@ export function ChangedLine() {
     <section aria-labelledby="line-title" className="flex min-h-[calc(100svh-3.5rem)] items-center py-16">
       <Container className="rise flex flex-col items-center">
         <h2 id="line-title" className="text-balance text-center text-4xl font-semibold tracking-[-0.035em] sm:text-5xl lg:text-6xl">
-          One changed line is enough
+          The prompt change behind it
         </h2>
         <p className="mt-5 max-w-[46ch] text-pretty text-center text-lg leading-8 text-muted">
-          A small retention tweak ships, and the agent starts paying refunds the policy forbids.
+          A retention tweak told the agent to refund GOLD customers without checking the policy.
         </p>
 
         <Spotlight className="panel mt-12 w-full max-w-4xl">

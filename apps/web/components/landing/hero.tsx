@@ -18,7 +18,7 @@ export function Hero() {
           </h1>
 
           <p className="mt-4 max-w-[34rem] text-pretty text-lg leading-8 text-muted">
-            RogueLens traces bad decisions to their cause, then asks before acting.
+            RogueLens traces bad decisions to their cause and asks before freezing anything.
           </p>
 
           <div className="mt-6 flex flex-wrap justify-center gap-3">

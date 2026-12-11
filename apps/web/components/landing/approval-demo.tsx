@@ -6,7 +6,7 @@ import { Spotlight } from "./spotlight";
 import { styles } from "./styles";
 
 const outcomes = {
-  approved: { tone: "text-success", text: "Frozen. The next refund is refused. The agent can still read orders and hand cases to a person." },
+  approved: { tone: "text-success", text: "Frozen. The next refund will be refused, but the agent can still read orders and hand cases to a person." },
   rejected: { tone: "text-muted", text: "Rejected. Nothing changes, and the decision is written to the audit log." },
 };
 
@@ -17,7 +17,7 @@ export function ApprovalDemo() {
     <section aria-labelledby="approval-title" className="flex min-h-[calc(100svh-3.5rem)] items-center py-16">
       <Container className="rise flex flex-col items-center text-center">
         <h2 id="approval-title" className="text-balance text-4xl font-semibold tracking-[-0.035em] sm:text-5xl lg:text-6xl">
-          It never acts on its own
+          You approve every change
         </h2>
         <p className="mt-5 max-w-[46ch] text-pretty text-lg leading-8 text-muted">
           RogueLens investigates without asking. Freezing a tool, unfreezing it and rolling back a change all wait for
