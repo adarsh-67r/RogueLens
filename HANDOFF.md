@@ -6,6 +6,12 @@ Read this, then `CLAUDE.md` (it loads `AGENTS.md`: rules, decisions, design syst
 `docs/submission-facts.md` (verified facts, rehearsal numbers, what not to claim).
 
 ## Current state (2026-12-11)
+
+- **Investigator looks up evidence itself**; each lookup shows on the incident page Timeline tab.
+- **Second agent:** with the stack up, `pnpm sample-agent --fault` plays a scripted stock-reorder agent (no model) that
+  repeats a purchase order. RogueLens opens an incident and asks to freeze `create_purchase_order`; approve, run it again and
+  the order is REFUSED. Passed live 2026-12-11 (3 lookups, model report via the fallback model). In the video call it a
+  scripted sample agent. After a demo reset it is clean again.
 - **Uncommitted:** fallback-model attribution (`implementation 2.md` §B1), two MCP identity fixes, `pnpm lifecycle` (full incident
   check against `pnpm demo`; it resets demo data). **Record the video only with Groq quota available**: on the fallback
   model the replay can show no difference. After changing the Groq key, restart and click Run cases once. Status: `docs/implementation-status.md`.
