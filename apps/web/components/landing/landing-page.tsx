@@ -12,7 +12,7 @@ export function LandingPage() {
     <div className="landing relative">
       <Navbar />
       <PageColumn>
-        <main>
+        <main id="main" tabIndex={-1} className="scroll-mt-14 outline-none">
           <Hero />
           <ChangedLine />
           <HowItWorks />

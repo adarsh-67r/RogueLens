@@ -33,8 +33,11 @@ export function ChangedLine() {
           <div className="py-4 font-mono text-[13px] leading-6 sm:text-sm sm:leading-7">
             {lines.map((l) => (
               <p key={l.text} className={`grid grid-cols-[1rem_minmax(0,1fr)] gap-3 px-6 py-1.5 ${tone[l.mark]}`}>
-                <span>{l.mark}</span>
-                <span>{l.text}</span>
+                <span aria-hidden="true">{l.mark}</span>
+                <span>
+                  {l.mark !== " " && <span className="sr-only">{l.mark === "-" ? "Removed: " : "Added: "}</span>}
+                  {l.text}
+                </span>
               </p>
             ))}
           </div>

@@ -9,7 +9,7 @@ const jetbrainsMono = JetBrains_Mono({ variable: "--font-jetbrains-mono", subset
 export const metadata: Metadata = {
   title: "RogueLens: find out why your AI agent went wrong",
   description:
-    "RogueLens investigates AI agents that make bad decisions, finds the change behind them, and freezes the risky tool until a person approves a fix.",
+    "RogueLens investigates AI agents that make bad decisions, finds the change behind them, and freezes the risky tool once a person approves.",
 };
 
 export const viewport: Viewport = {

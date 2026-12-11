@@ -21,7 +21,7 @@ export function ApprovalDemo() {
         </h2>
         <p className="mt-5 max-w-[46ch] text-pretty text-lg leading-8 text-muted">
           RogueLens investigates without asking. Freezing a tool, unfreezing it and rolling back a change all wait for
-          you. Try it.
+          you. Try it below.
         </p>
 
         <Spotlight className="panel mt-12 w-full max-w-xl text-left">
@@ -35,7 +35,7 @@ export function ApprovalDemo() {
             {choice ? (
               <>
                 <p className={`flex-1 basis-60 text-[0.9375rem] leading-7 ${outcomes[choice].tone}`}>{outcomes[choice].text}</p>
-                <button type="button" onClick={() => setChoice(null)} className={styles.link}>
+                <button type="button" autoFocus onClick={() => setChoice(null)} className={styles.link}>
                   Start over
                 </button>
               </>

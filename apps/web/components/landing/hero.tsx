@@ -33,7 +33,7 @@ export function Hero() {
 
           <div className="panel mt-10 w-full overflow-hidden text-left">
             <div className="flex items-center justify-between gap-4 border-b border-border px-5 py-3 text-xs text-muted">
-              <span>refund-agent, 72 of 1,284 decisions</span>
+              <span>refund-agent, 72 sample decisions</span>
               <span className="max-sm:hidden">Move your cursor across the log</span>
             </div>
             <DecisionField />

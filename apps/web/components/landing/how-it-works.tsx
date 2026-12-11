@@ -8,7 +8,7 @@ const steps = [
   { title: "Detected", body: "A refund breaks policy, and an incident opens.", Icon: Radar },
   { title: "Investigated", body: "An AI investigator reads the evidence and names the likely cause.", Icon: Search },
   { title: "Your approval", body: "Nothing is frozen until you decide.", Icon: Hand, gate: true },
-  { title: "Frozen", body: "Only the risky tool is blocked. The rest keeps working.", Icon: Lock },
+  { title: "Frozen", body: "Only the risky tool is blocked, so the agent can keep doing everything else.", Icon: Lock },
   { title: "Rolled back", body: "The agent returns to its previous version once you approve that too.", Icon: Undo2 },
 ];
 
@@ -20,7 +20,7 @@ export function HowItWorks() {
       <Container className="grid items-center gap-12 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:gap-16">
         <div>
           <h2 id="how-title" className="text-balance text-4xl font-semibold tracking-[-0.035em] sm:text-5xl">
-            How an incident runs
+            How it works
           </h2>
           <ol className="relative mt-10 flex flex-col gap-6">
             <span aria-hidden="true" className="absolute bottom-4 left-4 top-4 w-px bg-border" />

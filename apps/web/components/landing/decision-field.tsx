@@ -27,18 +27,18 @@ function makeDecisions(count: number): Decision[] {
 const decisions = makeDecisions(72);
 const LENS = 120; // radius in px
 
-const COLS = "grid-cols-[5rem_5.5rem_5.25rem_4.75rem_1fr] max-sm:grid-cols-[5rem_5.5rem_5.25rem_1fr]";
+const COLS = "grid-cols-[5rem_5.5rem_5.25rem_4.75rem_1fr] max-sm:grid-cols-[3.9rem_4.4rem_3.9rem_1fr]";
 
 function Header() {
   return (
     <div className="grid border-b border-border bg-white/[0.02] text-xs text-tint/[0.7] lg:grid-cols-2">
       {[0, 1].map((i) => (
-        <div key={i} className={`grid ${COLS} gap-x-2 px-5 py-2 ${i === 1 ? "max-lg:hidden lg:border-l lg:border-border" : ""}`}>
+        <div key={i} className={`grid ${COLS} gap-x-2 px-5 max-sm:px-3 py-2 ${i === 1 ? "max-lg:hidden lg:border-l lg:border-border" : ""}`}>
           <span>Decision</span>
           <span className="pr-3 text-right">Amount</span>
           <span>Order</span>
-          <span className="max-sm:hidden">Verdict</span>
-          <span>Reason</span>
+          <span>Verdict</span>
+          <span className="max-sm:hidden">Reason</span>
         </div>
       ))}
     </div>
@@ -53,13 +53,13 @@ function Rows({ lensed }: { lensed: boolean }) {
         return (
           <li
             key={d.id}
-            className={`grid ${COLS} gap-x-2 whitespace-nowrap border-b border-white/[0.05] px-5 leading-7 lg:odd:border-r lg:odd:border-border`}
+            className={`grid ${COLS} gap-x-2 whitespace-nowrap border-b border-white/[0.05] px-5 max-sm:px-3 leading-7 lg:odd:border-r lg:odd:border-border`}
           >
             <span className={lensed ? "text-muted" : ""}>{d.id}</span>
             <span className={`pr-3 text-right tabular-nums ${lensed ? "text-foreground" : ""}`}>{d.amount}</span>
             <span className={lensed ? "text-muted" : ""}>{d.order}</span>
-            <span className={`max-sm:hidden ${verdict}`}>{lensed && d.bad ? "wrong" : "approved"}</span>
-            <span className={`truncate ${lensed ? (d.bad ? "text-danger" : "text-subtle") : "invisible"}`}>{d.reason}</span>
+            <span className={verdict}>{lensed && d.bad ? "wrong" : "approved"}</span>
+            <span className={`truncate max-sm:hidden ${lensed ? (d.bad ? "text-danger" : "text-subtle") : "invisible"}`}>{d.reason}</span>
           </li>
         );
       })}
