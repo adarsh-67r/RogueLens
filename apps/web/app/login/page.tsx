@@ -3,12 +3,14 @@ import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { LoginForm } from "@/components/console/login-form";
 import { Logo } from "@/components/console/ui";
+import { DotField } from "@/components/DotField";
 
 export const metadata: Metadata = { title: "Sign in · RogueLens" };
 
 export default function LoginPage() {
   return (
     <main className="console grid min-h-dvh place-items-center px-5 py-12">
+      <DotField />
       <div className="w-full max-w-[400px]">
         <Link href="/" className="mb-8 inline-flex items-center gap-2.5 text-title font-medium tracking-tight">
           <Logo className="size-7" />

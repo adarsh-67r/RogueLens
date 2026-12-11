@@ -1,7 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Geist, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
-import { DotField } from "@/components/DotField";
 
 const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
 const jetbrainsMono = JetBrains_Mono({ variable: "--font-jetbrains-mono", subsets: ["latin"] });
@@ -26,8 +25,6 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
       suppressHydrationWarning
     >
       <body className="text-foreground antialiased" suppressHydrationWarning>
-        {/* One global particle background, fixed behind every section and the footer. */}
-        <DotField />
         {children}
       </body>
     </html>

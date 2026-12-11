@@ -169,39 +169,145 @@ html:has(.landing) {
   background-image: none;
 }
 
-/* A raised graphite slab: lighter at the top edge, with a deep shadow. */
-.landing .panel {
-  border: 1px solid var(--color-border);
-  border-radius: 1rem;
-  background: linear-gradient(180deg, var(--color-surface-elevated), var(--color-surface) 40%);
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.05), 0 48px 96px -48px rgb(0 0 0 / 0.9);
+/* The product frame: one graphite window used by every section, so the story reads as one console. */
+/* Flat and sharp: solid fills, hairlines, small radii. No blur, no gradient sheen, no glow. */
+.landing .frame {
+  position: relative;
+  border: 1px solid rgb(255 255 255 / 0.1);
+  border-radius: 6px;
+  background: #08090a;
+}
+.landing .card {
+  border: 1px solid rgb(255 255 255 / 0.08);
+  border-radius: 6px;
+  background: #08090a;
+}
+/* Crop marks just outside a frame's corners, drawn as eight 1px strokes. */
+.landing .corners {
+  position: absolute;
+  inset: -7px;
+  pointer-events: none;
+  --c: rgb(255 255 255 / 0.45);
+  background:
+    linear-gradient(var(--c), var(--c)) top left / 12px 1px no-repeat,
+    linear-gradient(var(--c), var(--c)) top left / 1px 12px no-repeat,
+    linear-gradient(var(--c), var(--c)) top right / 12px 1px no-repeat,
+    linear-gradient(var(--c), var(--c)) top right / 1px 12px no-repeat,
+    linear-gradient(var(--c), var(--c)) bottom left / 12px 1px no-repeat,
+    linear-gradient(var(--c), var(--c)) bottom left / 1px 12px no-repeat,
+    linear-gradient(var(--c), var(--c)) bottom right / 12px 1px no-repeat,
+    linear-gradient(var(--c), var(--c)) bottom right / 1px 12px no-repeat;
+}
+/* A "+" where a seam meets a page rail. */
+.landing .cross {
+  position: absolute;
+  width: 11px;
+  height: 11px;
+  translate: -50% -50%;
+  background:
+    linear-gradient(rgb(255 255 255 / 0.4), rgb(255 255 255 / 0.4)) center / 11px 1px no-repeat,
+    linear-gradient(rgb(255 255 255 / 0.4), rgb(255 255 255 / 0.4)) center / 1px 11px no-repeat;
 }
 
-/* Transitions. All CSS: content is fully visible without them. */
+/* Hero trace field: flat signal lines with a pulse running along each. */
+@keyframes trace-run {
+  to { stroke-dashoffset: -1600; }
+}
+.landing .trace-pulse { stroke-dasharray: 60 1540; animation: trace-run 6s linear infinite; animation-delay: var(--d, 0s); }
+
+/* The signal line between sections: a hairline that a pulse runs down, into the next step. */
+.landing .connector {
+  position: relative;
+  width: 1px;
+  height: 6rem;
+  overflow: hidden;
+  background: linear-gradient(to bottom, transparent, rgb(255 255 255 / 0.16));
+}
+.landing .connector::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1px;
+  height: 1.75rem;
+  background: linear-gradient(to bottom, transparent, #fff);
+  transform: translateY(-1.75rem);
+}
+
 @keyframes landing-rise {
-  from { opacity: 0; transform: translateY(2rem); }
+  from { opacity: 0; transform: translateY(1.5rem); filter: blur(8px); }
 }
-@keyframes landing-draw {
-  from { transform: scaleY(0); }
+@keyframes landing-reveal {
+  from { opacity: 0; transform: translateY(2.5rem); filter: blur(10px); }
 }
+@keyframes landing-frame-in {
+  from { opacity: 0.2; transform: scale(0.94) translateY(2rem); }
+}
+@keyframes pulse-down {
+  to { transform: translateY(6rem); }
+}
+@keyframes row-in {
+  from { opacity: 0; transform: translateY(-0.5rem); background: rgb(255 255 255 / 0.06); }
+}
+@keyframes banner-in {
+  from { opacity: 0; transform: translateY(100%); }
+}
+@keyframes trial {
+  0%, 6% { opacity: 0; transform: scale(0.85); }
+  14%, 86% { opacity: 1; transform: none; }
+  100% { opacity: 0; }
+}
+@keyframes dash {
+  to { stroke-dashoffset: -220; }
+}
+@keyframes fill-bar {
+  0% { transform: scaleX(0); }
+  70%, 100% { transform: scaleX(1); }
+}
+@keyframes flip-on {
+  0%, 66% { opacity: 0; }
+  72%, 100% { opacity: 1; }
+}
+@keyframes flip-off {
+  0%, 66% { opacity: 1; }
+  72%, 100% { opacity: 0; }
+}
+
+.landing .trial { animation: trial 3.6s var(--ease-out-expo) infinite both; animation-delay: var(--d, 0s); }
+.landing .pulse { stroke-dasharray: 6 214; animation: dash 3s linear infinite; animation-delay: var(--d, 0s); }
+.landing .fill-bar { transform-origin: left; animation: fill-bar 3.6s var(--ease-out-expo) infinite; }
+.landing .flip-on { animation: flip-on 3.6s steps(1) infinite; }
+.landing .flip-off { animation: flip-off 3.6s steps(1) infinite; }
+.landing .row-in { animation: row-in 600ms var(--ease-out-expo) both; }
+.landing .banner-in { animation: banner-in 700ms var(--ease-out-expo) both; }
+.landing .connector::after { animation: pulse-down 2.8s var(--ease-out-expo) infinite; }
+
+/* The pause control in the hero stops every loop on the page. */
+html[data-motion="paused"] .landing * { animation-play-state: paused !important; }
+
 @media (prefers-reduced-motion: no-preference) {
-  .landing [data-enter] > * {
-    animation: landing-rise 800ms var(--ease-out-expo) both;
-  }
-  .landing [data-enter] > :nth-child(2) { animation-delay: 90ms; }
-  .landing [data-enter] > :nth-child(3) { animation-delay: 180ms; }
-  .landing [data-enter] > :nth-child(4) { animation-delay: 270ms; }
+  .landing [data-enter] > * { animation: landing-rise 900ms var(--ease-out-expo) both; }
+  .landing [data-enter] > :nth-child(2) { animation-delay: 80ms; }
+  .landing [data-enter] > :nth-child(3) { animation-delay: 160ms; }
+  .landing [data-enter] > :nth-child(4) { animation-delay: 240ms; }
+  .landing [data-enter] > :nth-child(5) { animation-delay: 380ms; }
 
   @supports (animation-timeline: view()) {
-    .landing .rise {
-      animation: landing-rise linear both;
+    .landing .reveal {
+      animation: landing-reveal linear both;
       animation-timeline: view();
-      animation-range: entry 5% entry 45%;
+      animation-range: entry 0% entry 55%;
     }
-    .landing .draw {
-      animation: landing-draw linear both;
+    .landing .frame-in {
+      animation: landing-frame-in linear both;
       animation-timeline: view();
-      animation-range: entry 20% cover 55%;
+      animation-range: entry 0% cover 35%;
     }
   }
+}
+@media (prefers-reduced-motion: reduce) {
+  .landing :is(.trial, .pulse, .fill-bar, .flip-on, .flip-off, .row-in, .banner-in, .trace-pulse) { animation: none; }
+  .landing .trace-pulse { stroke-dasharray: none; opacity: 0; }
+  .landing .connector::after { animation: none; }
+  .landing .flip-off { opacity: 0; }
 }
