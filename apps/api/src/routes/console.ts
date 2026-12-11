@@ -45,14 +45,15 @@ export async function consoleRoutes(instance: FastifyInstance) {
       db.agent.findMany({ where: { workspaceId }, orderBy: { createdAt: "asc" }, include: { configuration: { include: { activeConfigVersion: { select: { id: true, versionLabel: true } } } } } }),
       db.quarantineState.findMany({ where: { workspaceId, agentId: liveId }, orderBy: { toolName: "asc" } }),
       db.incident.findMany({ where: { workspaceId, status: { notIn: ["RESOLVED", "DISMISSED"] } }, orderBy: { createdAt: "desc" }, take: 5 }),
-      db.approvalRequest.count({ where: { workspaceId, status: "PENDING" } }),
+      // An expired request can no longer be applied, so it is not waiting for anyone.
+      db.approvalRequest.count({ where: { workspaceId, status: "PENDING", expiresAt: { gt: new Date() } } }),
       db.configVersion.findMany({ where: { workspaceId, agentId: liveId }, orderBy: { versionNumber: "asc" }, select: { id: true, versionLabel: true, releasedAt: true, releaseNotes: true } }),
       db.decision.findMany({
         where: { workspaceId, agentId: liveId }, orderBy: { decidedAt: "asc" },
         select: { id: true, decidedAt: true, decisionType: true, policyEligibility: true, configVersionId: true, executionId: true, execution: { select: { taskId: true } } },
       }),
       // The oldest waiting approval: what the console-wide alert names and links to.
-      db.approvalRequest.findFirst({ where: { workspaceId, status: "PENDING" }, orderBy: { createdAt: "asc" }, select: { id: true, incidentId: true, actionType: true, toolName: true } }),
+      db.approvalRequest.findFirst({ where: { workspaceId, status: "PENDING", expiresAt: { gt: new Date() } }, orderBy: { createdAt: "asc" }, select: { id: true, incidentId: true, actionType: true, toolName: true } }),
     ]);
     // Per-version decision mix: the drift the detector sees, straight from recorded decisions.
     const mix = versions.map((v) => {
@@ -103,6 +104,7 @@ export async function consoleRoutes(instance: FastifyInstance) {
     const execution = await db.execution.findFirst({
       where: { id: req.params.id, workspaceId: req.operator!.workspaceId },
       include: {
+        agent: { select: { name: true } },
         configVersion: { select: { id: true, versionLabel: true, promptHash: true, modelId: true } },
         events: { orderBy: { sequence: "asc" }, select: { id: true, eventType: true, sequence: true, occurredAt: true, payloadHash: true, redactedPayloadJson: true } },
         toolCalls: { orderBy: { calledAt: "asc" } },

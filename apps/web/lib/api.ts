@@ -27,9 +27,13 @@ export async function api<T>(path: string, init?: { method?: string; body?: unkn
   return json as T;
 }
 
+// Last answer per path, so a page opened again shows what it showed before at once and refreshes behind it,
+// instead of a skeleton on every navigation. Cleared by a full page load (sign-out reloads the page).
+const lastSeen = new Map<string, unknown>();
+
 /** Fetches a path and re-polls it; the console shows backend state only, never optimistic guesses. */
 export function usePoll<T>(path: string | null, intervalMs = 3000) {
-  const [data, setData] = useState<T | null>(null);
+  const [data, setData] = useState<T | null>(() => (path ? (lastSeen.get(path) as T) ?? null : null));
   const [error, setError] = useState<ApiError | Error | null>(null);
   const seq = useRef(0);
 
@@ -38,6 +42,7 @@ export function usePoll<T>(path: string | null, intervalMs = 3000) {
     const mine = ++seq.current;
     try {
       const next = await api<T>(path);
+      lastSeen.set(path, next);
       if (mine === seq.current) {
         setData(next);
         setError(null);

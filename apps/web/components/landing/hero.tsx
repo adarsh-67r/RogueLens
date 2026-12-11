@@ -43,7 +43,7 @@ export function Hero() {
             <GitHubIcon className="size-[1.125rem]" />
             View on GitHub
           </a>
-          <a href="#investigation" className={glass.btnGlass}>
+          <a href="/app" className={glass.btnGlass}>
             <svg aria-hidden="true" className="size-4" viewBox="0 0 24 24" fill="currentColor">
               <path d="M8 5.14v13.72L19 12z" />
             </svg>
