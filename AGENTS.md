@@ -159,6 +159,9 @@ Local stack: `pnpm trueforge` (TrueForge :8790 + Groq relay :4300, data in gitig
   OpenAI-compatible provider (`FALLBACK_API_KEY`, `FALLBACK_MODEL`, `FALLBACK_BASE_URL`; NVIDIA by default). It answers with a
   different model. Since 2026-12-11 the relay reports this (`GET /_relay/stats`): replay trials, fix checks, reports and runs
   record it. A replay is INCONCLUSIVE if it mixed models or tests the model; a fix check that used the fallback always is. See `docs/implementation-status.md`.
+- **Investigator uses tools (2026-12-11):** it gets the 5 read-only `/evidence` tools beside `quarantine_tool` and is told to
+  check the specialists' summary with 2 to 4 calls first. Each call is stored in `Investigation.toolTraceJson` and shown live
+  on the incident page; refs a tool returned are citeable in the report.
 - **Automatic investigation (2026-12-11):** when the detector opens a new incident, `autoInvestigate()` starts the
   investigation (audit actor SYSTEM `drift-detector`), once per incident; the Investigate button stays for retries.
   The freeze still pauses for human approval. `AUTO_INVESTIGATE=false` turns it off.

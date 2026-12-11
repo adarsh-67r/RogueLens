@@ -22,7 +22,7 @@ export interface CanonicalEvidence {
 }
 export type EvidenceCheck = { ref: string; status: "VERIFIED" | "CHANGED" | "MISSING" | "UNRESOLVABLE" | "NOT_CAPTURED"; reliability?: string | null };
 
-const KIND_ALIASES: Record<string, string> = { config_version: "config" };
+const KIND_ALIASES: Record<string, string> = { config_version: "config", tool_call: "toolcall" };
 
 export function parseRef(ref: string): { kind: string; id: string } | null {
   const i = ref.indexOf(":");
@@ -59,6 +59,16 @@ export async function resolveEvidence(prisma: PrismaClient, workspaceId: string,
       const t = await prisma.toolCall.findFirst({ where });
       if (!t) return null;
       return { ...base(t.id, "MCP", t.calledAt, { toolName: t.toolName, input: t.redactedInputJson, output: t.redactedOutputJson, resultStatus: t.resultStatus, guardDecision: t.guardDecision }, "RECORDED", `${t.toolName} call (${t.resultStatus})`, true), executionId: t.executionId };
+    }
+    case "event": {
+      const v = await prisma.executionEvent.findFirst({ where });
+      if (!v) return null;
+      return { ...base(v.id, v.source, v.occurredAt, { eventType: v.eventType, sequence: v.sequence, payloadHash: v.payloadHash }, "RECORDED", `Event ${v.eventType}`, true), executionId: v.executionId };
+    }
+    case "memory": {
+      const m = await prisma.historicalIncidentMemory.findFirst({ where });
+      if (!m) return null;
+      return base(m.id, "APPLICATION", m.createdAt, { signalTag: m.signalTag, summary: m.summary, rootCause: m.rootCauseSummary }, m.isSeededFixture ? "SYNTHETIC" : "DERIVED", `Past incident: ${m.rootCauseSummary}`);
     }
     case "config": {
       const c = await prisma.configVersion.findFirst({ where });

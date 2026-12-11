@@ -23,7 +23,12 @@ type Report = {
 const support = (c?: number) => (c == null ? "Not rated" : c >= 0.75 ? "Strong support" : c >= 0.5 ? "Moderate support" : "Weak support");
 
 type Step = { id: string; specialistRole: string; status: string; attemptCount: number; outputJson: Finding | null; startedAt: string | null; completedAt: string | null };
-type Investigation = { id: string; status: string; currentStage: string | null; errorCode: string | null; errorMessage: string | null; startedAt: string; completedAt: string | null; trueforgeSessionId: string | null; reportJson: Report | null; steps: Step[] };
+type Lookup = { id: string; name: string; args: Record<string, unknown>; status: string; rows: number | null };
+const LOOKUP: Record<string, string> = {
+  get_agent_history: "Read the agent’s recent decisions", get_execution_trace: "Traced one run step by step", get_tool_call_history: "Checked its tool calls",
+  get_prompt_versions: "Compared its prompt versions", get_related_incidents: "Looked for similar past incidents",
+};
+type Investigation = { id: string; status: string; currentStage: string | null; errorCode: string | null; errorMessage: string | null; startedAt: string; completedAt: string | null; trueforgeSessionId: string | null; reportJson: Report | null; steps: Step[]; toolTraceJson?: Lookup[] };
 type Data = {
   incident: {
     id: string; triggerSignal: string; severity: string; status: string; sampleSize: number; observedValue: number | null; baselineValue: number | null;
@@ -382,9 +387,20 @@ export function IncidentView() {
                 )}
               </TraceItem>
 
-              <TraceItem state={stepState(1)} title="Investigator weighs the evidence" meta={withTime(specEnd != null ? timing(specEnd, reasonEnd) : null, "gpt-oss-120b on TrueForge")}>
+              <TraceItem state={stepState(1)} title="Investigator checks and weighs the evidence" meta={withTime(specEnd != null ? timing(specEnd, reasonEnd) : null, "gpt-oss-120b on TrueForge")}>
                 {inv && stageIdx >= 1 && (
                   <div className="text-data text-muted">
+                    {!!inv.toolTraceJson?.length && (
+                      <ul aria-label="What the investigator looked up" className="mb-3 flex flex-col gap-2">
+                        {inv.toolTraceJson.map((l) => (
+                          <li key={l.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg bg-surface-elevated px-4 py-2.5">
+                            <span className="font-medium text-foreground">{LOOKUP[l.name] ?? l.name}</span>
+                            <span className="font-mono text-label text-subtle">{l.name}{typeof l.args.toolName === "string" ? ` (${l.args.toolName})` : ""}</span>
+                            <span className="ml-auto text-label tabular-nums">{l.status === "RUNNING" ? "looking…" : l.status === "OK" ? `${l.rows} record${l.rows === 1 ? "" : "s"}` : "no result"}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
                     {memory.length > 0 && (
                       <p className="mb-1.5">Recalled {memory.length} past incident{memory.length > 1 ? "s" : ""}: <span className="text-foreground">“{memory[0].rootCauseSummary}”</span></p>
                     )}

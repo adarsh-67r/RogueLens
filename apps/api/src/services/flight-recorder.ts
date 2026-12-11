@@ -15,7 +15,7 @@ function parseArgs(text: string): Record<string, unknown> {
 }
 
 /** Tool output text is our ToolEvidenceResult JSON, sometimes wrapped by TrueForge in {error:[...]} on failure. */
-function parseToolOutput(content: unknown): { status?: string; code?: string; [k: string]: unknown } {
+export function parseToolOutput(content: unknown): { status?: string; code?: string; [k: string]: unknown } {
   if (typeof content !== "string") return { raw: content };
   try {
     const parsed = JSON.parse(content);
