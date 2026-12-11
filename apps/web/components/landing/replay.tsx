@@ -1,10 +1,11 @@
 import type { ReactNode } from "react";
+import { Container } from "./container";
 import { ui } from "./ui";
 
 function Section({ id, children }: { id: string; children: ReactNode }) {
   return (
-    <section id={id} className="mx-auto w-full max-w-6xl scroll-mt-24 px-6 py-20">
-      {children}
+    <section id={id} className="scroll-mt-24 py-20">
+      <Container>{children}</Container>
     </section>
   );
 }
@@ -30,14 +31,14 @@ type Tone = "bad" | "ok";
 const runs: Array<{ run: string; prompt: string; inputs: string; decision: string; tone: Tone }> = [
   {
     run: "Original",
-    prompt: "cfg_v2",
+    prompt: "v2",
     inputs: "case_019, refund ₹4,599.00 on ord_019",
     decision: "approved, 45 days after delivery",
     tone: "bad",
   },
   {
     run: "Replay",
-    prompt: "cfg_v1",
+    prompt: "v1",
     inputs: "same captured inputs",
     decision: "denied, outside the 30-day window",
     tone: "ok",
@@ -60,11 +61,11 @@ function RunPanel({ run, prompt, inputs, decision, tone }: (typeof runs)[number]
       </header>
       <dl className="flex flex-1 flex-col">
         <div className="min-h-[5.5rem] border-b border-border px-5 py-4">
-          <dt className="text-xs text-tint/[0.5]">Inputs</dt>
-          <dd className="mt-1.5 text-tint/[0.68]">{inputs}</dd>
+          <dt className="text-xs text-tint/[0.7]">Inputs</dt>
+          <dd className="mt-1.5 text-tint/[0.78]">{inputs}</dd>
         </div>
         <div className={`flex-1 px-5 py-4 ${toneTint[tone]}`}>
-          <dt className="text-xs text-tint/[0.5]">Decision</dt>
+          <dt className="text-xs text-tint/[0.7]">Decision</dt>
           <dd className={`mt-1.5 inline-flex items-start gap-2 ${toneText[tone]}`}>
             <span aria-hidden="true" className={`mt-[0.6rem] size-1.5 shrink-0 rounded-full ${toneDot[tone]}`} />
             {decision}
@@ -109,7 +110,7 @@ export function Replay() {
       <div className="mt-10 grid gap-8 md:grid-cols-2 md:gap-16">
         <p className={ui.bodyStrong}>
           If the decision changes when only the prompt changes, that is stronger evidence than matching timestamps. In
-          the demo incident, cfg_v1 denied the refund in 3 of 3 trials and cfg_v2 approved it in 3 of 3.
+          the demo incident, v1 denied the refund in 3 of 3 trials and v2 approved it in 3 of 3.
         </p>
         <p className={`${ui.body} border-l border-border pl-6`}>
           Replay gives controlled evidence with a confidence level, not absolute proof. When an input is missing, the

@@ -1,3 +1,4 @@
+import { Container } from "./container";
 import { ui } from "./ui";
 
 function Section({
@@ -8,8 +9,8 @@ function Section({
   children: React.ReactNode;
 }) {
   return (
-    <section id={id} className="group/section mx-auto w-full max-w-6xl px-6 py-16">
-      {children}
+    <section id={id} className="group/section py-16">
+      <Container>{children}</Container>
     </section>
   );
 }
