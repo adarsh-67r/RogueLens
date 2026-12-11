@@ -21,6 +21,8 @@ const notFound = (what: string, id: string): ToolEvidenceResult => ({
   evidenceRefs: [],
 });
 
+const NO_EXECUTION: ToolEvidenceResult = { status: "DENIED", code: "EXECUTION_REQUIRED", message: "Writes need a trusted execution id.", evidenceRefs: [] };
+
 /** Policy in force for the agent's active config, with the date the request was made. */
 async function policyFor(prisma: PrismaClient, who: CallerIdentity) {
   const config = await prisma.agentConfiguration.findUnique({
@@ -33,6 +35,10 @@ async function policyFor(prisma: PrismaClient, who: CallerIdentity) {
 export function registerBusinessTools(server: McpServer, prisma: PrismaClient, who: CallerIdentity, guard: GuardFn) {
   const order = (orderId: string) =>
     prisma.syntheticOrder.findFirst({ where: { id: orderId, workspaceId: who.workspaceId } });
+
+  /** The execution id must be this agent's own, or its writes would be recorded against someone else's run. */
+  const ownExecution = async () =>
+    !!who.executionId && (await prisma.execution.count({ where: { id: who.executionId, workspaceId: who.workspaceId, agentId: who.agentId } })) > 0;
 
   const reads = readTools(prisma, who.workspaceId);
   server.registerTool("get_order", { ...READ_TOOL_SPECS.get_order, annotations: { readOnlyHint: true } }, async ({ orderId }) =>
@@ -57,9 +63,9 @@ export function registerBusinessTools(server: McpServer, prisma: PrismaClient, w
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true },
     },
     async ({ orderId, amountCents }) => {
-      if (!who.executionId) return respond({ status: "DENIED", code: "EXECUTION_REQUIRED", message: "Writes need a trusted execution id.", evidenceRefs: [] });
       const verdict = await guard(who, "issue_refund");
       if (!verdict.allow) return respond(verdict.result);
+      if (!(await ownExecution())) return respond(NO_EXECUTION);
 
       const o = await order(orderId);
       if (!o) return respond(notFound("Order", orderId));
@@ -91,9 +97,9 @@ export function registerBusinessTools(server: McpServer, prisma: PrismaClient, w
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
     },
     async ({ orderId, reason }) => {
-      if (!who.executionId) return respond({ status: "DENIED", code: "EXECUTION_REQUIRED", message: "Writes need a trusted execution id.", evidenceRefs: [] });
       const verdict = await guard(who, "escalate_case");
       if (!verdict.allow) return respond(verdict.result);
+      if (!(await ownExecution())) return respond(NO_EXECUTION);
 
       const supportCase = await prisma.syntheticSupportCase.findFirst({ where: { orderId, workspaceId: who.workspaceId } });
       if (!supportCase) return respond(notFound("Support case for order", orderId));

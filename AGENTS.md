@@ -157,7 +157,8 @@ Local stack: `pnpm trueforge` (TrueForge :8790 + Groq relay :4300, data in gitig
   multi-step turn). `scripts/groq-relay.mjs` strips that field; TrueForge's Groq provider points at it.
 - **Fallback model provider (2026-12-10):** if Groq's daily limit is hit, the relay sends chat requests to an optional
   OpenAI-compatible provider (`FALLBACK_API_KEY`, `FALLBACK_MODEL`, `FALLBACK_BASE_URL`; NVIDIA by default). It answers with a
-  different model and records still name the Groq one, so don't trust a replay comparison made while it was in use.
+  different model. Since 2026-12-11 the relay reports this (`GET /_relay/stats`): replay trials, fix checks, reports and runs
+  record it. A replay is INCONCLUSIVE if it mixed models or tests the model; a fix check that used the fallback always is. See `docs/implementation-status.md`.
 - **Automatic investigation (2026-12-11):** when the detector opens a new incident, `autoInvestigate()` starts the
   investigation (audit actor SYSTEM `drift-detector`), once per incident; the Investigate button stays for retries.
   The freeze still pauses for human approval. `AUTO_INVESTIGATE=false` turns it off.

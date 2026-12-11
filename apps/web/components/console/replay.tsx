@@ -7,7 +7,7 @@ import { Badge, Card, ErrorNote, Lead, Loading, PageHeader, Ref, Status } from "
 type Run = {
   id: string; configVersionId: string; trialNumber: number; status: string; durationMs: number | null; errorMessage: string | null;
   inputSnapshotHash: string; fixtureBundleHash: string; modelId: string;
-  structuredDecisionJson: { decision: string | null; toolsCalled: string[]; calledPolicyCheck: boolean; finalMessage: string | null } | null;
+  structuredDecisionJson: { decision: string | null; toolsCalled: string[]; calledPolicyCheck: boolean; finalMessage: string | null; fallbackModel?: string | null } | null;
 };
 type Data = {
   replay: {
@@ -26,13 +26,16 @@ function Side({ role, label, runs }: { role: string; label: string; runs: Run[] 
       {runs.length === 0 ? <p className="px-6 py-6 text-data text-subtle">No trials yet.</p> : (
         <ol className="divide-y divide-border">
           {runs.map((r) => {
-            const d = r.structuredDecisionJson;
+            // A trial that never finished stores only which model served it.
+            const d = r.structuredDecisionJson?.toolsCalled ? r.structuredDecisionJson : null;
+            const fallback = r.structuredDecisionJson?.fallbackModel;
             return (
               <li key={r.id} className="px-6 py-4">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="w-14 text-label text-subtle tabular-nums">Trial {r.trialNumber}</span>
                   {d?.decision ? <Status value={d.decision} /> : <Status value={r.status} />}
                   {d && <Badge tone={d.calledPolicyCheck ? "success" : "danger"}>{d.calledPolicyCheck ? "checked policy" : "skipped policy check"}</Badge>}
+                  {fallback && <Badge tone="warning">fallback model {fallback}</Badge>}
                   <span className="ml-auto text-label text-subtle tabular-nums">{r.durationMs != null ? `${(r.durationMs / 1000).toFixed(1)}s` : ""}</span>
                 </div>
                 {d && d.toolsCalled.length > 0 && <p className="mt-1.5 font-mono text-label text-muted">{d.toolsCalled.join(", then ")}</p>}

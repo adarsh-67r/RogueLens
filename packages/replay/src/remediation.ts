@@ -1,6 +1,6 @@
 import { appendAudit, type Prisma, type PrismaClient } from "@rogue-agent/db";
 import { AppError } from "@rogue-agent/shared";
-import type { TrueForgeAdapter } from "@rogue-agent/trueforge-adapter";
+import { relayFallbackSince, type TrueForgeAdapter } from "@rogue-agent/trueforge-adapter";
 import { runTrial } from "./runner";
 
 /**
@@ -100,8 +100,12 @@ export async function runRemediationCheck(prisma: PrismaClient, tf: TrueForgeAda
     if (c.status !== "PENDING") continue;
     try {
       const context = await prisma.capturedDecisionContext.findUniqueOrThrow({ where: { id: c.contextId } });
+      const started = Date.now();
       const r = await runTrial(tf, candidate, context, { workspaceId: check.workspaceId, agentId: incident.agentId });
+      const fallback = await relayFallbackSince(started);
       Object.assign(c, { status: r.status, decided: (r.structured?.decision as string | null | undefined) ?? null, error: r.error });
+      // A different model's decision says nothing about the candidate.
+      if (fallback) Object.assign(c, { status: "INCONCLUSIVE", error: `Answered by fallback model ${fallback}, not ${candidate.modelId}.` });
     } catch (err) {
       Object.assign(c, { status: "FAILED", error: (err instanceof Error ? err.message : String(err)).slice(0, 300) });
     }

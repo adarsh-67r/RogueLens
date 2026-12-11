@@ -1,7 +1,15 @@
 import { createPrisma, resetDemo, type PrismaClient } from "@rogue-agent/db";
 import type { NormalizedRuntimeEvent, TrueForgeAdapter } from "@rogue-agent/trueforge-adapter";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { buildServer, type App } from "../src/server";
+
+// The replay route registers its MCP servers with TrueForge first; this suite must not need one running.
+const runtime = vi.hoisted(() => ({ down: false }));
+vi.mock("@rogue-agent/trueforge-adapter", async (original) => ({
+  ...(await original<typeof import("@rogue-agent/trueforge-adapter")>()),
+  registerRemoteMcpServer: async () => { if (runtime.down) throw new Error("down"); },
+  configureGroqProvider: async () => {},
+}));
 
 // Fix checks and replay experiments through the real API and database. TrueForge is scripted: each replayed case
 // answers with whatever `answer(caseId)` says, so the test controls whether the candidate "fixes" the agent.
@@ -139,6 +147,18 @@ describe.skipIf(!hasDb)("fix checks and replay experiments", () => {
     expect((await api("POST", `/api/incidents/${incidentId}/replays`, { trials: 1 })).statusCode).toBe(202);
     expect(await prisma.replayCase.findUniqueOrThrow({ where: { id: stale.id } })).toMatchObject({ resultClass: "FAILED", confidenceNote: expect.stringContaining("Interrupted") });
     expect((await api("GET", `/api/replays/${stale.id}`)).json().running).toBe(false);
+  });
+
+  it("closes the replay case when TrueForge is unavailable, so it does not look running", async () => {
+    runtime.down = true;
+    // A fresh server: a successful registration is cached.
+    const offline = await buildServer({ prisma, trueforge: scriptedReplay((c) => answer(c), seenTools), logger: false });
+    const res = await offline.inject({ method: "POST", url: `/api/incidents/${incidentId}/replays`, headers: { cookie }, payload: { trials: 1 } });
+    runtime.down = false;
+    await offline.close();
+    expect(res.statusCode).toBe(502);
+    const latest = await prisma.replayCase.findFirstOrThrow({ where: { incidentId }, orderBy: { createdAt: "desc" } });
+    expect(latest.resultClass).toBe("FAILED");
   });
 
   it("rejects a replay experiment on a factor the suspect version did not change", async () => {

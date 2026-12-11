@@ -6,6 +6,7 @@ import { createFlightRecorder } from "./flight-recorder";
 import { autoInvestigate } from "./investigator";
 import {
   registerRemoteMcpServer,
+  relayFallbackSince,
   toResourceName,
   type NormalizedRuntimeEvent,
   type TrueForgeAdapter,
@@ -149,6 +150,12 @@ export async function startRefundExecution(prisma: PrismaClient, tf: TrueForgeAd
           }
           if (event.eventType !== "turn.done") continue;
           if (event.status === "done") {
+            const fallbackModel = await relayFallbackSince(execution.startedAt.getTime());
+            if (fallbackModel) {
+              // Bookkeeping only: failing to note it must not fail the run or skip detection.
+              await recorder.record({ ...event, sourceEventId: `${execution.id}:model-fallback`, eventType: "roguelens.model_fallback", raw: { requestedModel: cv.modelId, fallbackModel } })
+                .catch((err) => console.warn(`[attribution] could not record fallback for ${execution.id}: ${err}`));
+            }
             await prisma.execution.update({ where: { id: execution.id }, data: { status: "SUCCEEDED", completedAt: new Date() } });
             await recorder.finalize(finalMessage);
             const incident = await runDriftDetection(prisma, input.agentId, cv.id);

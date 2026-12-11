@@ -3,6 +3,7 @@ import type { AddressInfo } from "node:net";
 import { afterEach, describe, expect, it } from "vitest";
 // @ts-expect-error plain .mjs script without types
 import { fallbackConfig, startGroqRelay } from "../../../scripts/groq-relay.mjs";
+import { relayFallbackSince } from "../src/relay";
 
 type Seen = { url?: string; authorization?: string; body: { model: string } };
 const servers: Server[] = [];
@@ -38,6 +39,21 @@ describe("groq relay fallback", () => {
     expect(await res.json()).toEqual({ reply: "from fallback" });
     expect(groq).toHaveLength(1); // no pointless retries
     expect(other).toMatchObject([{ url: "/v1/chat/completions", authorization: "Bearer fallback-key", body: { model: "other/model" } }]);
+  });
+
+  it("reports which fallback model answered since a given time, so records can name it", async () => {
+    const upstream = await provider(429, dailyLimit, "limit", []);
+    const baseUrl = `${await provider(200, {}, "from fallback", [])}/v1`;
+    const relay = await listening(startGroqRelay(0, { upstream, fallback: { baseUrl, apiKey: "k", model: "other/model" } }));
+    const start = Date.now();
+    expect(await relayFallbackSince(start, relay)).toBeNull();
+    await ask(relay);
+    expect(await relayFallbackSince(start, relay)).toBe("other/model");
+    expect(await relayFallbackSince(Date.now() + 1000, relay)).toBeNull();
+  });
+
+  it("answers unknown, not \"no fallback\", when the relay cannot be asked", async () => {
+    expect(await relayFallbackSince(0, "http://127.0.0.1:1")).toBeUndefined();
   });
 
   it("without a fallback, passes the daily-limit 429 straight back", async () => {

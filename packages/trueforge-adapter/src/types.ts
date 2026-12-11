@@ -36,8 +36,8 @@ export interface NormalizedToolCall {
 export interface NormalizedRuntimeEvent {
   /** TrueForge event id; with source = TRUEFORGE this is the dedupe key. */
   sourceEventId: string;
-  /** Upstream type, or `RAW_UNKNOWN_<type>` for types this adapter version doesn't know. */
-  eventType: KnownEventType | `RAW_UNKNOWN_${string}`;
+  /** Upstream type, or `RAW_UNKNOWN_<type>` for types this adapter version doesn't know. `roguelens.*` events are ours, not TrueForge's. */
+  eventType: KnownEventType | `RAW_UNKNOWN_${string}` | "roguelens.model_fallback";
   threadId: string | null;
   turnId: string | null;
   occurredAt: string;

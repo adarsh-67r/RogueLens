@@ -10,7 +10,7 @@ import { READ_TOOL_SPECS } from "./read-specs";
  */
 export function registerReplayTools(server: McpServer, prisma: PrismaClient, who: CallerIdentity, contextId: string) {
   const bundle = prisma.capturedDecisionContext
-    .findFirst({ where: { id: contextId, workspaceId: who.workspaceId }, select: { readToolFixturesJson: true } })
+    .findFirst({ where: { id: contextId, workspaceId: who.workspaceId, execution: { agentId: who.agentId } }, select: { readToolFixturesJson: true } })
     .then((c) => (c?.readToolFixturesJson ?? null) as FixtureBundle | null);
 
   for (const tool of REPLAY_READ_TOOLS) {

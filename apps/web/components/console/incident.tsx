@@ -16,6 +16,7 @@ type Report = {
   missingEvidence: string[];
   limitations?: string[];
   origin?: "MODEL" | "RULES_FALLBACK";
+  fallbackModel?: string;
   recommendedAction?: { action: string; toolName?: string; reason: string };
 };
 /** The model's confidence is uncalibrated, so it is shown as words, never as a percentage. */
@@ -271,7 +272,7 @@ export function IncidentView() {
       <div role="tabpanel" className="flex flex-col gap-6">
         {tab === "summary" && (report ? (
           <>
-            <Card title={<span className="flex items-center gap-3">Incident report <Status value={report.status} /></span>} action={<span className="text-label text-muted">{(report.origin ?? (inv?.errorCode === "MODEL_FALLBACK" ? "RULES_FALLBACK" : "MODEL")) === "RULES_FALLBACK" ? "Rule-based fallback from specialist evidence: the model's report was unavailable" : "Written by the investigator model; facts checked against cited evidence"}</span>}>
+            <Card title={<span className="flex items-center gap-3">Incident report <Status value={report.status} /></span>} action={<span className="text-label text-muted">{(report.origin ?? (inv?.errorCode === "MODEL_FALLBACK" ? "RULES_FALLBACK" : "MODEL")) === "RULES_FALLBACK" ? "Rule-based fallback from specialist evidence: the model's report was unavailable" : report.fallbackModel ? `Groq was rate limited: fallback model ${report.fallbackModel} answered during this investigation` : "Written by the investigator model; facts checked against cited evidence"}</span>}>
               <p className="max-w-3xl px-6 py-5 text-title leading-relaxed text-foreground text-pretty">{report.summary}</p>
               {cited && cited.checks.length > 0 && (
                 <p className="border-t border-border px-6 py-3 text-label text-muted">

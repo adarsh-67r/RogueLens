@@ -6,6 +6,9 @@ Read this, then `CLAUDE.md` (it loads `AGENTS.md`: rules, decisions, design syst
 `docs/submission-facts.md` (verified facts, rehearsal numbers, what not to claim).
 
 ## Current state (2026-12-11)
+- **Uncommitted:** fallback-model attribution (`implementation 2.md` §B1), two MCP identity fixes, `pnpm lifecycle` (full incident
+  check against `pnpm demo`; it resets demo data). **Record the video only with Groq quota available**: on the fallback
+  model the replay can show no difference. After changing the Groq key, restart and click Run cases once. Status: `docs/implementation-status.md`.
 - **Run it:** `pnpm demo` starts all four services in one terminal and restarts any that crash. It runs API and MCP
   **without file watching**: restart it after changing code.
 - **Full live rehearsal passed twice** (2026-12-10 mostly on the NVIDIA fallback, 2026-12-11 on Groq): bad v2 refunds,

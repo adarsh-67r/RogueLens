@@ -50,7 +50,12 @@ async function fetchWithRetry(url, init) {
 }
 
 export function startGroqRelay(port = 4300, { upstream: groqUrl = UPSTREAM, fallback = null } = {}) {
+  let lastFallbackAt = null; // read by the API, so records can name the model that actually answered
   const server = createServer(async (req, res) => {
+    if (req.url === "/_relay/stats") {
+      res.writeHead(200, { "content-type": "application/json" });
+      return res.end(JSON.stringify({ lastFallbackAt, fallbackModel: fallback?.model ?? null }));
+    }
     try {
       const chunks = [];
       for await (const c of req) chunks.push(c);
@@ -67,7 +72,8 @@ export function startGroqRelay(port = 4300, { upstream: groqUrl = UPSTREAM, fall
           headers: { ...headers, authorization: `Bearer ${fallback.apiKey}` }, // the Groq key never leaves for another provider
           body: JSON.stringify({ ...JSON.parse(body), model: fallback.model }),
         });
-        if (!upstream.ok) console.log(`groq relay: fallback answered ${upstream.status}`);
+        if (upstream.ok) lastFallbackAt = Date.now();
+        else console.log(`groq relay: fallback answered ${upstream.status}`);
       }
       res.writeHead(upstream.status, Object.fromEntries([...upstream.headers].filter(([k]) => !["content-encoding", "content-length", "transfer-encoding"].includes(k))));
       if (upstream.body) Readable.fromWeb(upstream.body).pipe(res);

@@ -46,6 +46,12 @@ describe("buildPostmortem", () => {
     expect(md).toContain("Detected after 10 s; contained 62 s after detection");
   });
 
+  it("names the fallback model when one answered", () => {
+    const inv = { ...base.incident.investigations[0], reportJson: { ...base.incident.investigations[0].reportJson!, fallbackModel: "other/model" } };
+    expect(buildPostmortem({ ...base, incident: { ...base.incident, investigations: [inv] } })).toContain("fallback model (other/model)");
+    expect(buildPostmortem(base)).not.toContain("fallback model");
+  });
+
   it("labels a rules-based report and lists what is still open", () => {
     const inv = { ...base.incident.investigations[0], reportJson: { ...base.incident.investigations[0].reportJson!, origin: "RULES_FALLBACK" } };
     const md = buildPostmortem({

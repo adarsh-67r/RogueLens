@@ -86,7 +86,11 @@ export async function actionRoutes(instance: FastifyInstance, opts: { trueforge?
         incidentId: req.params.id, workspaceId: req.operator!.workspaceId, actorId: req.operator!.id, sourceExecutionId: req.body.sourceExecutionId, experiment: req.body.experiment,
       });
       if (!rc.resultClass) {
-        await ensureRuntime();
+        // Close the case if TrueForge is down, or it would look "running" and block the next replay.
+        await ensureRuntime().catch(async (err) => {
+          await db.replayCase.update({ where: { id: rc.id }, data: { resultClass: "FAILED", confidenceNote: "TrueForge was unavailable, so no trials ran." } });
+          throw err;
+        });
         void runReplayTrials(db, tf, rc.id, req.body.trials).catch((err) => req.log.error(err, "replay trials failed"));
       }
       return reply.status(202).send({ replayId: rc.id, resultClass: rc.resultClass });

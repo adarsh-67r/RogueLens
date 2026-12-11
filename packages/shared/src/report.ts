@@ -43,6 +43,8 @@ export const InvestigationReport = z.object({
     .optional(),
   /** Set by RogueLens, never by the model: who wrote the narrative. Absent on reports stored before 2026-12-10. */
   origin: z.enum(["MODEL", "RULES_FALLBACK"]).optional(),
+  /** Set by RogueLens: a fallback model answered during this investigation, so the narrative may not be the configured model's. */
+  fallbackModel: z.string().optional(),
   /** Caveats about the report as a whole, including claims dropped for lack of evidence. */
   limitations: z.array(z.string()).optional(),
   createdAt: z.string(),

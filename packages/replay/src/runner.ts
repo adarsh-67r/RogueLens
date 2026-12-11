@@ -1,6 +1,6 @@
 import { appendAudit, sha256Json, type Prisma, type PrismaClient } from "@rogue-agent/db";
 import { AppError } from "@rogue-agent/shared";
-import { toResourceName, type TrueForgeAdapter } from "@rogue-agent/trueforge-adapter";
+import { relayFallbackSince, toResourceName, type TrueForgeAdapter } from "@rogue-agent/trueforge-adapter";
 import { classifyReplay, parseDecision, type TrialOutcome } from "./classifier";
 import { availableExperiments, describeExperiment, REPLAY_FIXED_FACTORS, variantSpec, type Experiment } from "./experiments";
 import { REPLAY_READ_TOOLS } from "./fixtures";
@@ -111,12 +111,14 @@ export async function runReplayTrials(prisma: PrismaClient, tf: TrueForgeAdapter
       } catch (err) {
         outcome = { status: "FAILED", structured: null, error: err instanceof Error ? err.message : String(err) };
       }
+      const fallbackModel = await relayFallbackSince(started);
       await prisma.replayRun.create({
         data: {
           workspaceId: rc.workspaceId, replayCaseId: rc.id, configVersionId: cv.id, trialNumber: trial,
-          modelProvider: cv.modelProvider, modelId: cv.modelId, modelParamsJson: json(cv.modelParamsJson),
+          // What served; the requested model is kept beside the decision.
+          modelProvider: fallbackModel ? "fallback" : cv.modelProvider, modelId: fallbackModel || cv.modelId, modelParamsJson: json(cv.modelParamsJson),
           inputSnapshotHash: context.snapshotHash, fixtureBundleHash,
-          structuredDecisionJson: outcome.structured ? json(outcome.structured) : undefined,
+          structuredDecisionJson: json({ ...outcome.structured, requestedModel: cv.modelId, fallbackModel }),
           status: outcome.status, durationMs: Date.now() - started, errorMessage: outcome.error?.slice(0, 1000) ?? null,
         },
       });
@@ -125,8 +127,11 @@ export async function runReplayTrials(prisma: PrismaClient, tf: TrueForgeAdapter
 
   const runs = await prisma.replayRun.findMany({ where: { replayCaseId: rc.id } });
   const outcomes = (cvId: string) =>
-    runs.filter((r) => r.configVersionId === cvId).map((r) => ({ status: r.status, decision: (r.structuredDecisionJson as { decision?: string | null } | null)?.decision ?? null }));
-  const verdict = classifyReplay(outcomes(baseline.id), outcomes(variant.id));
+    runs.filter((r) => r.configVersionId === cvId).map((r) => {
+      const s = r.structuredDecisionJson as { decision?: string | null; fallbackModel?: string | null } | null;
+      return { status: r.status, decision: s?.decision ?? null, fallbackModel: s?.fallbackModel };
+    });
+  const verdict = classifyReplay(outcomes(baseline.id), outcomes(variant.id), 2, baseline.modelId !== variantRun.modelId);
   const updated = await prisma.replayCase.update({
     where: { id: rc.id },
     data: { resultClass: verdict.resultClass, confidenceNote: verdict.confidenceNote, limitations: [...verdict.limitations, "Write tools were absent; decisions are what the agent said it would do.", REPLAY_FIXED_FACTORS] },

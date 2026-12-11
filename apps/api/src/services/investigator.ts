@@ -4,6 +4,7 @@ import {
   configureGroqProvider,
   registerGitSkill,
   registerRemoteMcpServer,
+  relayFallbackSince,
   toResourceName,
   type TrueForgeAdapter,
 } from "@rogue-agent/trueforge-adapter";
@@ -265,7 +266,8 @@ async function consumeTurn(prisma: PrismaClient, tf: TrueForgeAdapter, investiga
         await prisma.investigation.update({ where: { id: investigationId }, data: { errorMessage: `${issues}\n---\n${lastText}`.slice(0, 4000) } });
         return finishWithFallback(prisma, investigationId, findings, "Investigator report failed validation; built from specialist evidence.");
       }
-      return finish(prisma, investigationId, parsed.data);
+      const fallbackModel = await relayFallbackSince(inv.startedAt.getTime());
+      return finish(prisma, investigationId, fallbackModel ? { ...parsed.data, fallbackModel } : parsed.data);
     }
   }
 }
@@ -311,6 +313,7 @@ export function parseModelReport(text: string, incidentId: string, agentId: stri
     recommendedAction: action ? { ...action, action: upper(action.action), agentId, evidenceRefs: refs(action.evidenceRefs) } : undefined,
     behaviourFindings: toFinding(f.BEHAVIOUR), configurationFindings: toFinding(f.CONFIGURATION), impactFindings: toFinding(f.IMPACT),
     origin: "MODEL",
+    fallbackModel: undefined, // ours to set, never the model's
     createdAt: new Date().toISOString(),
   });
 }

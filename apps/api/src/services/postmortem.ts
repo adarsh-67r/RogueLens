@@ -4,6 +4,7 @@
  */
 type Report = {
   origin?: string;
+  fallbackModel?: string;
   summary?: string;
   facts?: { statement: string; evidenceRefs?: string[] }[];
   hypotheses?: { statement: string; confidence?: number; limitations?: string[] }[];
@@ -66,6 +67,7 @@ export function buildPostmortem(p: PostmortemInput): string {
     line(report.origin === "RULES_FALLBACK"
       ? "_This report is rule-based (the model was unavailable): it shows correlation, not proof of cause._"
       : "_Written by the investigator model; every fact below cites a stored record._");
+    if (report.fallbackModel) line(`_A fallback model (${report.fallbackModel}) answered during this investigation, not necessarily the configured one._`);
   }
   if (incident.confidenceNote) {
     line();
