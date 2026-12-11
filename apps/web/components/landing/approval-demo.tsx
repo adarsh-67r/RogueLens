@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { Container } from "./container";
+import { Spotlight } from "./spotlight";
 import { styles } from "./styles";
 
 const outcomes = {
@@ -13,17 +14,17 @@ export function ApprovalDemo() {
   const [choice, setChoice] = useState<keyof typeof outcomes | null>(null);
 
   return (
-    <section aria-labelledby="approval-title" className="pb-28 md:pb-36">
-      <Container className="flex flex-col items-center text-center">
-        <h2 id="approval-title" className="text-balance text-3xl font-semibold tracking-tight sm:text-4xl">
+    <section aria-labelledby="approval-title" className="flex min-h-[calc(100svh-3.5rem)] items-center py-16">
+      <Container className="rise flex flex-col items-center text-center">
+        <h2 id="approval-title" className="text-balance text-4xl font-semibold tracking-[-0.035em] sm:text-5xl lg:text-6xl">
           It never acts on its own
         </h2>
-        <p className="mt-5 max-w-[48ch] text-pretty leading-7 text-muted">
+        <p className="mt-5 max-w-[46ch] text-pretty text-lg leading-8 text-muted">
           RogueLens investigates without asking. Freezing a tool, unfreezing it and rolling back a change all wait for
           you. Try it.
         </p>
 
-        <div className="mt-10 w-full max-w-xl overflow-hidden rounded-xl border border-border bg-background text-left">
+        <Spotlight className="panel mt-12 w-full max-w-xl text-left">
           <div className="px-6 py-5">
             <p className="font-medium text-foreground">Freeze issue_refund for refund-agent?</p>
             <p className="mt-2 text-[0.9375rem] leading-7 text-muted">
@@ -49,7 +50,7 @@ export function ApprovalDemo() {
               </>
             )}
           </div>
-        </div>
+        </Spotlight>
       </Container>
     </section>
   );

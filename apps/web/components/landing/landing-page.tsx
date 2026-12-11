@@ -9,7 +9,7 @@ import { Footer } from "./footer";
 // No backgrounds here. The dot field is mounted once in layout.tsx, behind everything.
 export function LandingPage() {
   return (
-    <div className="relative">
+    <div className="landing relative">
       <Navbar />
       <PageColumn>
         <main>

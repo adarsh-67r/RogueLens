@@ -24,7 +24,7 @@ export function Navbar() {
             </a>
             <Link
               href="/app"
-              className="inline-flex h-8 items-center whitespace-nowrap rounded-md bg-white px-3.5 text-sm font-medium text-[#09090b] transition-colors hover:bg-white/85"
+              className="inline-flex h-8 items-center whitespace-nowrap rounded-md bg-foreground px-3.5 text-sm font-medium text-background transition-colors hover:bg-foreground/85"
             >
               Open console
             </Link>

@@ -122,7 +122,7 @@ export function DecisionField() {
   return (
     <div aria-hidden="true" className="font-mono text-[12.5px] select-none">
     <Header />
-    <div ref={ref} className="relative h-[26rem] cursor-none overflow-hidden [--x:60%] [--y:45%]">
+    <div ref={ref} className="relative h-[clamp(14rem,calc(100svh-30rem),30rem)] cursor-none overflow-hidden [--x:60%] [--y:45%]">
       <div className="absolute inset-0 text-subtle">
         <Rows lensed={false} />
       </div>

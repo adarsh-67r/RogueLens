@@ -95,7 +95,7 @@ export function DotField() {
       ctx.clearRect(0, 0, w, h);
 
       // Resting dots: one batched path, so thousands of dots cost one fill.
-      ctx.fillStyle = `rgba(${RGB},0.16)`;
+      ctx.fillStyle = `rgba(${RGB},0.06)`;
       ctx.beginPath();
       for (const d of dots) {
         if (d.g > 0.04) continue;
@@ -109,9 +109,9 @@ export function DotField() {
       // Glowing dots near the cursor, drawn one by one.
       for (const d of dots) {
         if (d.g <= 0.04) continue;
-        ctx.fillStyle = `rgba(${RGB},${(0.16 + d.g * 0.34).toFixed(3)})`;
+        ctx.fillStyle = `rgba(${RGB},${(0.06 + d.g * 0.14).toFixed(3)})`;
         ctx.beginPath();
-        ctx.arc(d.x + d.ox, d.y + d.oy, 0.9 + d.g * 1.1, 0, Math.PI * 2);
+        ctx.arc(d.x + d.ox, d.y + d.oy, 0.9 + d.g * 0.6, 0, Math.PI * 2);
         ctx.fill();
       }
     };
