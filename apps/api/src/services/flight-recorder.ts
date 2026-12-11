@@ -27,6 +27,15 @@ export function parseToolOutput(content: unknown): { status?: string; code?: str
 }
 
 /**
+ * Scores a decision against ground truth. A run whose write the guard refused ends with nothing done, but RogueLens
+ * made that happen, not the agent: scoring it "wrong" would make the freeze look like bad behaviour.
+ */
+export function scoreOutcome(expected: string | undefined, decisionType: string, stoppedByGuard: boolean) {
+  if (!expected || stoppedByGuard) return "UNKNOWN" as const;
+  return expected === decisionType ? ("CONFIRMED_CORRECT" as const) : ("CONFIRMED_INCORRECT" as const);
+}
+
+/**
  * Phase 4 flight recorder: persists a redacted, ordered trail of what one execution did.
  * One recorder per execution; feed it every runtime event, then call finalize().
  */
@@ -159,7 +168,7 @@ export function createFlightRecorder(prisma: PrismaClient, execution: { id: stri
           executionId: exec.id,
           orderId: order.id,
           refundId: refund?.id ?? null,
-          outcomeState: !truth ? "UNKNOWN" : truth.expectedDecision === decisionType ? "CONFIRMED_CORRECT" : "CONFIRMED_INCORRECT",
+          outcomeState: scoreOutcome(truth?.expectedDecision, decisionType, !refund && !ticket && exec.toolCalls.some((c) => c.guardDecision === "BLOCK")),
           amountCents: refund?.amountCents ?? null,
           currency: refund ? order.currency : null,
           source: "SYNTHETIC_GROUND_TRUTH",
