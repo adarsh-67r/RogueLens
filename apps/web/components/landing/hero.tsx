@@ -33,7 +33,7 @@ export function Hero() {
           </span>
         </h1>
 
-        <p className="mt-7 max-w-[40rem] text-pretty text-base leading-8 text-tint/[0.62] sm:text-lg">
+        <p className="mt-7 max-w-[40rem] text-pretty text-base leading-8 text-tint/[0.72] sm:text-lg">
           RogueLens investigates AI agents that go wrong. It finds the change behind the bad decisions, maps what was
           affected, and freezes the agent until a person approves a fix.
         </p>
@@ -51,11 +51,11 @@ export function Hero() {
           </a>
         </div>
 
-        <ul className="mt-20 flex w-full max-w-[60rem] flex-wrap items-center justify-center gap-x-8 gap-y-3 border-t border-white/[0.08] pt-8 text-[0.6875rem] font-medium uppercase tracking-[0.32em] text-tint/[0.38]">
+        <ul className="mt-20 flex w-full max-w-[60rem] flex-wrap items-center justify-center gap-x-8 gap-y-3 border-t border-white/[0.08] pt-8 text-[0.6875rem] font-medium uppercase tracking-[0.32em] text-tint/[0.7]">
           {capabilities.map((c, i) => (
-            <li key={c} className="flex items-center gap-8">
+            <li key={c} className="flex items-center gap-8 max-sm:gap-0">
               {i > 0 && (
-                <span aria-hidden="true" className="text-tint/[0.25]">
+                <span aria-hidden="true" className="text-tint/[0.25] max-sm:hidden">
                   ·
                 </span>
               )}
@@ -69,11 +69,11 @@ export function Hero() {
       <Container className="pb-16 pt-16 lg:pb-24">
         <div className={`overflow-hidden rounded-3xl ${glass.pane}`}>
           <div className={`${ui.panelBar} bg-white/[0.02]`}>
-            <span className={`${ui.caption} flex items-center gap-2 text-tint/[0.62]`}>
+            <span className={`${ui.caption} flex items-center gap-2 text-tint/[0.72]`}>
               <span aria-hidden="true" className="size-1.5 rounded-full bg-success" />
               refund-agent, 72 of 1,284 decisions
             </span>
-            <span className={`${ui.caption} text-tint/[0.42] max-sm:hidden`}>Move your cursor across the log</span>
+            <span className={`${ui.caption} text-tint/[0.7] max-sm:hidden`}>Move your cursor across the log</span>
           </div>
           <DecisionField />
         </div>

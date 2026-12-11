@@ -58,7 +58,7 @@ export function Navbar() {
 
   const linkClass = (id: string) =>
     `rounded-full px-3 py-1.5 text-sm transition-colors duration-200 ${glass.focus} ${
-      active === id ? "text-foreground" : "text-tint/[0.6] hover:text-foreground"
+      active === id ? "text-foreground" : "text-tint/[0.72] hover:text-foreground"
     }`;
 
   return (

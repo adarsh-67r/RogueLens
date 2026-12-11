@@ -16,7 +16,7 @@ function makeDecisions(count: number): Decision[] {
 
     return {
       id: `DEC-${String(index + 1).padStart(4, "0")}`,
-      amount: `$${((index * 1373) % 25000 + 125).toLocaleString("en-US")}.00`,
+      amount: `₹${((index * 1373) % 25000 + 125).toLocaleString("en-IN")}.00`,
       order: `ORD-${String((index * 7) % 10000).padStart(4, "0")}`,
       bad,
       reason: bad ? "Risk policy mismatch" : "Within policy limits",
@@ -31,7 +31,7 @@ const COLS = "grid-cols-[5rem_5.5rem_5.25rem_4.75rem_1fr] max-sm:grid-cols-[5rem
 
 function Header() {
   return (
-    <div className="grid border-b border-border bg-white/[0.02] text-xs text-tint/[0.45] lg:grid-cols-2">
+    <div className="grid border-b border-border bg-white/[0.02] text-xs text-tint/[0.7] lg:grid-cols-2">
       {[0, 1].map((i) => (
         <div key={i} className={`grid ${COLS} gap-x-2 px-5 py-2 ${i === 1 ? "max-lg:hidden lg:border-l lg:border-border" : ""}`}>
           <span>Decision</span>

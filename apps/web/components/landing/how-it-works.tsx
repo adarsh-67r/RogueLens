@@ -2,13 +2,14 @@
 
 import { useState, type ReactNode } from "react";
 import { ContainIcon, InvestigateIcon, LearnIcon, ObserveIcon } from "./icons";
+import { Container } from "./container";
 import { glass } from "./glass";
 import { ui } from "./ui";
 
 function Section({ id, children }: { id: string; children: ReactNode }) {
   return (
-    <section id={id} className="mx-auto max-w-7xl px-6 py-20 lg:px-8">
-      {children}
+    <section id={id} className="py-20">
+      <Container>{children}</Container>
     </section>
   );
 }

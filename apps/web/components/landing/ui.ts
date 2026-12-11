@@ -19,11 +19,11 @@ export const ui = {
   h1: "text-balance text-[2.5rem] font-[550] leading-[1.03] tracking-[-0.045em] sm:text-6xl lg:text-[4.5rem]",
   display: "text-balance text-4xl font-[550] leading-[1.05] tracking-[-0.04em] sm:text-5xl lg:text-6xl",
   h2: "text-balance text-[1.875rem] font-[550] leading-[1.12] tracking-[-0.035em] sm:text-4xl lg:text-[2.5rem]",
-  h3: "text-base font-medium leading-6 tracking-[-0.01em] text-heading",
-  lead: "text-pretty text-base leading-7 text-tint/[0.68] sm:text-[1.0625rem] sm:leading-8",
-  body: "text-pretty text-[0.9375rem] leading-7 text-tint/[0.62]",
+  h3: "text-balance text-base font-medium leading-6 tracking-[-0.01em] text-heading",
+  lead: "text-pretty text-base leading-7 text-tint/[0.72] sm:text-[1.0625rem] sm:leading-8",
+  body: "text-pretty text-[0.9375rem] leading-7 text-tint/[0.7]",
   bodyStrong: "text-pretty text-base leading-7 text-tint/[0.86]",
-  caption: "font-mono text-xs leading-5 text-tint/[0.5]",
+  caption: "font-mono text-xs leading-5 text-tint/[0.7]",
 
   // ---- Surfaces -----------------------------------------------------------------------------------
   // A raised panel: faint fill, hairline border, a 1px top highlight and a soft drop shadow for depth.

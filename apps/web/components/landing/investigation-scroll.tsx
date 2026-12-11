@@ -19,11 +19,11 @@ const stages = [
 const traceLines: { tag: string; time: string; text: string; tone: TraceTone; stage: number }[] = [
   { tag: "ALERT", time: "08:14:02", text: "Refund rate exceeds expected threshold", tone: "warn", stage: 0 },
   { tag: "TRACE", time: "08:14:08", text: "refund-agent issued 37 refunds", tone: "info", stage: 1 },
-  { tag: "CHECK", time: "08:14:13", text: "Requests linked to prompt cfg_v2", tone: "info", stage: 1 },
-  { tag: "CAUSE", time: "08:14:19", text: "cfg_v2 removed the eligibility check", tone: "cause", stage: 2 },
+  { tag: "CHECK", time: "08:14:13", text: "Requests linked to prompt v2", tone: "info", stage: 1 },
+  { tag: "CAUSE", time: "08:14:19", text: "v2 removed the eligibility check", tone: "cause", stage: 2 },
   { tag: "SCOPE", time: "08:14:24", text: "Containment limited to the refund tool", tone: "info", stage: 3 },
   { tag: "REVIEW", time: "08:14:30", text: "Human approval required before action", tone: "warn", stage: 3 },
-  { tag: "VERIFY", time: "08:16:05", text: "Known-good config cfg_v1 identified", tone: "ok", stage: 4 },
+  { tag: "VERIFY", time: "08:16:05", text: "Known-good config v1 identified", tone: "ok", stage: 4 },
 ];
 
 const toneClass: Record<TraceTone, string> = {
@@ -98,7 +98,7 @@ export function InvestigationScroll() {
             <span className="font-mono text-xs text-subtle tabular-nums">{stage + 1}/5</span>
             <p className="mt-1 font-medium">{stages[stage].title}</p>
           </div>
-          <p className="mt-3 max-w-[60ch] text-pretty text-tint/[0.62] max-md:text-sm">{stages[stage].body}</p>
+          <p className="mt-3 max-w-[60ch] text-pretty text-tint/[0.72] max-md:text-sm">{stages[stage].body}</p>
         </Container>
 
         <Container>
@@ -187,20 +187,20 @@ export function InvestigationScroll() {
                 <dl className="grid grid-cols-[5.5rem_1fr] gap-y-2">
                   <dt className="text-subtle">cause</dt>
                   <dd>
-                    prompt <span className="text-accent">cfg_v2</span>, 08:11
+                    prompt <span className="text-accent">v2</span>, 08:11
                   </dd>
                   <dt className="text-subtle">impact</dt>
                   <dd className="tabular-nums">
                     <span className="text-danger">37</span> wrong of 212
                   </dd>
                   <dt className="text-subtle">at risk</dt>
-                  <dd className="tabular-nums">$9,860</dd>
+                  <dd className="tabular-nums">₹9,860</dd>
                   <dt className="text-subtle">done</dt>
                   <dd>
                     {choice === "approved" ? "refund tool frozen" : choice === "rejected" ? "freeze rejected" : "freeze pending"}
                   </dd>
                   <dt className="text-subtle">fix</dt>
-                  <dd>roll back to cfg_v1, needs approval</dd>
+                  <dd>roll back to v1, needs approval</dd>
                 </dl>
               )}
             </div>

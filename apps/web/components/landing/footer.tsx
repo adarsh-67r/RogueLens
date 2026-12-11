@@ -12,12 +12,12 @@ const explore = [
 ];
 
 // Only links that exist for this project. Resources and Connect point at the repository's own pages.
-const linkClass = `text-sm text-tint/[0.6] transition-colors duration-200 hover:text-foreground ${glass.focus}`;
+const linkClass = `text-sm text-tint/[0.72] transition-colors duration-200 hover:text-foreground ${glass.focus}`;
 
 function Column({ title, children }: { title: string; children: ReactNode }) {
   return (
     <div>
-      <h3 className="text-[0.6875rem] font-medium uppercase tracking-[0.16em] text-tint/[0.5]">{title}</h3>
+      <h3 className="text-[0.6875rem] font-medium uppercase tracking-[0.16em] text-tint/[0.7]">{title}</h3>
       <ul className="mt-5 space-y-2.5">{children}</ul>
     </div>
   );
@@ -64,7 +64,7 @@ export function Footer() {
         <div className="mt-20 grid gap-12 sm:grid-cols-2 lg:grid-cols-[1.4fr_1fr_1fr_1fr_1fr] lg:gap-10">
           <div>
             <p className="text-[0.9375rem] font-semibold tracking-[-0.02em] text-foreground">RogueLens</p>
-            <p className="mt-4 max-w-[26ch] text-sm leading-6 text-tint/[0.55]">
+            <p className="mt-4 max-w-[26ch] text-sm leading-6 text-tint/[0.72]">
               AI agent forensics for a more transparent future.
             </p>
             <a
@@ -91,7 +91,7 @@ export function Footer() {
           <Column title="Project">
             <ExtLink href={GITHUB_URL}>GitHub</ExtLink>
             <ExtLink href={LICENSE_URL}>Apache-2.0 license</ExtLink>
-            <li className="text-sm text-tint/[0.6]">Runs on TrueForge</li>
+            <li className="text-sm text-tint/[0.72]">Runs on TrueForge</li>
           </Column>
 
           <Column title="Resources">
@@ -100,25 +100,15 @@ export function Footer() {
           </Column>
 
           <Column title="Connect">
-            <ExtLink href={GITHUB_URL}>GitHub</ExtLink>
             <ExtLink href={`${GITHUB_URL}/issues`}>Report an issue</ExtLink>
           </Column>
         </div>
 
-        <div className="mt-20 flex flex-col gap-4 border-t border-white/[0.08] pt-7 text-xs text-tint/[0.45] sm:flex-row sm:items-center sm:justify-between">
+        <div className="mt-20 flex flex-col gap-4 border-t border-white/[0.08] pt-7 text-xs text-tint/[0.7] sm:flex-row sm:items-center sm:justify-between">
           <p>
             © 2026 RogueLens. {TEAM_NAME ? `Built by ${TEAM_NAME} for` : "Built for"} Code Relay 5.0, IIT Bhubaneswar.
             All demo data is synthetic.
           </p>
-          <a
-            href={GITHUB_URL}
-            target="_blank"
-            rel="noopener noreferrer"
-            aria-label="RogueLens on GitHub"
-            className={`rounded-full p-1.5 transition-colors hover:text-foreground ${glass.focus}`}
-          >
-            <GitHubIcon className="size-4" />
-          </a>
         </div>
       </Container>
     </footer>

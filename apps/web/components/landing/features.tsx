@@ -1,11 +1,12 @@
 import type { PropsWithChildren } from "react";
+import { Container } from "./container";
 import { ui } from "./ui";
 import { BlastIcon, CauseIcon, LockIcon, MonitorIcon, RegistryIcon, ReportIcon } from "./icons";
 
 function Section({ id, children }: PropsWithChildren<{ id: string }>) {
   return (
-    <section id={id}>
-      {children}
+    <section id={id} className="py-20">
+      <Container>{children}</Container>
     </section>
   );
 }
