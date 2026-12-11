@@ -77,8 +77,10 @@ export function buildPostmortem(p: PostmortemInput): string {
   line();
   line("## Impact");
   line();
-  line(`- **Refunded in error:** ${outcome.refundedInErrorCents != null ? inr(outcome.refundedInErrorCents) : "not computed yet"}`);
-  line(`- **Refunds blocked by the freeze:** ${outcome.blockedAttempts} (${inr(outcome.blockedCents)})`);
+  // An agent reporting over the telemetry API moves no refunds, so these two lines would only read as gaps.
+  const refunds = outcome.refundedInErrorCents != null || !!outcome.firstBadAt || outcome.blockedCents > 0;
+  if (refunds) line(`- **Refunded in error:** ${outcome.refundedInErrorCents != null ? inr(outcome.refundedInErrorCents) : "not computed yet"}`);
+  if (refunds) line(`- **Refunds blocked by the freeze:** ${outcome.blockedAttempts} (${inr(outcome.blockedCents)})`);
   if (outcome.firstBadAt) {
     line(`- **Speed:** Detected after ${secs(outcome.firstBadAt, outcome.detectedAt)}; ${outcome.containedAt ? `contained ${secs(outcome.detectedAt, outcome.containedAt)} after detection` : "not contained yet"}.`);
   }

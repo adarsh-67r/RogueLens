@@ -43,6 +43,7 @@ type Data = {
   memory: { id: string; summary: string; rootCauseSummary: string; isSeededFixture: boolean }[];
   outcome: Outcome;
   live: boolean;
+  connected: boolean;
 };
 type Outcome = { firstBadAt: string | null; detectedAt: string; containedAt: string | null; refundedInErrorCents: number | null; blockedAttempts: number; blockedCents: number };
 
@@ -139,7 +140,7 @@ export function IncidentView() {
   const now = useNow(running);
   if (!data) return error ? <ErrorNote error={error} /> : <Loading />;
 
-  const { incident, controls, suspect, memory, outcome, live } = data;
+  const { incident, controls, suspect, memory, outcome, live, connected } = data;
   const inv = incident.investigations[0];
   const report = inv?.reportJson;
   const pending = incident.approvals.filter((a) => a.status === "PENDING");
@@ -173,19 +174,19 @@ export function IncidentView() {
   });
   const propose = (body: { actionType: string; toolName?: string; targetConfigVersionId?: string; reason: string }) => act(body.actionType === "RESTORE_TOOL" ? `propose-${body.toolName}` : "propose-rollback", () => api(`/api/incidents/${id}/approvals`, { body }));
   const rollbackButton = previous && suspect && !rolledBack && !resolved && (
-    <Button variant="primary" onClick={() => propose({ actionType: "SWITCH_CONFIG_VERSION", targetConfigVersionId: previous.id, reason: `Roll back ${suspect.versionLabel}: its prompt skips the refund policy check.` })} busy={busy === "propose-rollback"} disabled={!!busy}>
+    <Button variant="primary" onClick={() => propose({ actionType: "SWITCH_CONFIG_VERSION", targetConfigVersionId: previous.id, reason: `Roll back ${suspect.versionLabel}: ${connected ? "its prompt change caused this" : "its prompt skips the refund policy check"}.` })} busy={busy === "propose-rollback"} disabled={!!busy}>
       Request rollback to {previous.label}
     </Button>
   );
   const unfreezeButtons = (variant: "primary" | "ghost") => frozen.map((f) => (
-    <Button key={f.toolName} variant={variant} onClick={() => propose({ actionType: "RESTORE_TOOL", toolName: f.toolName, reason: "Fix is in place; restore refunds." })} busy={busy === `propose-${f.toolName}`} disabled={!!busy}>
+    <Button key={f.toolName} variant={variant} onClick={() => propose({ actionType: "RESTORE_TOOL", toolName: f.toolName, reason: "Fix is in place; restore the tool." })} busy={busy === `propose-${f.toolName}`} disabled={!!busy}>
       Request unfreeze of {f.toolName}
     </Button>
   ));
   const investigateButton = (label: string) => <Button variant="primary" onClick={investigate} busy={busy === "investigate"}>{label}</Button>;
   // One sentence for where the incident stands, and the single next step, most urgent first.
   const lead: { text: string; action?: ReactNode } = resolved
-    ? { text: `Resolved. ${who} was rolled back${frozen.length ? ` and ${frozen.map((f) => f.toolName).join(", ")} is still frozen` : " and refunds are allowed again"}.`, action: frozen.length ? unfreezeButtons("primary") : undefined }
+    ? { text: `Resolved. ${who} was rolled back${frozen.length ? ` and ${frozen.map((f) => f.toolName).join(", ")} is still frozen` : connected ? " and its tools are allowed again" : " and refunds are allowed again"}.`, action: frozen.length ? unfreezeButtons("primary") : undefined }
     : pending.length
       ? { text: "The investigation is paused on your approval. Nothing changes until you decide." }
       : !inv
@@ -195,7 +196,7 @@ export function IncidentView() {
           : inv.currentStage && STAGE_WORDS[inv.currentStage]
             ? { text: `RogueLens is investigating: ${STAGE_WORDS[inv.currentStage]}.` }
             : frozen.length && !rolledBack
-              ? { text: `${frozen.map((f) => f.toolName).join(", ")} is frozen, so ${who}’s refunds are refused. Next, roll the agent back${previous ? ` to ${previous.label}` : ""}.`, action: <>{rollbackButton}{unfreezeButtons(rollbackButton ? "ghost" : "primary")}</> }
+              ? { text: `${frozen.map((f) => f.toolName).join(", ")} is frozen, so ${who}’s ${connected ? "calls to it" : "refunds"} are refused. Next, roll the agent back${previous ? ` to ${previous.label}` : ""}.`, action: <>{rollbackButton}{unfreezeButtons(rollbackButton ? "ghost" : "primary")}</> }
               : frozen.length && rolledBack
                 ? { text: `Rolled back to ${previous?.label ?? "the previous version"}. Unfreeze ${frozen.map((f) => f.toolName).join(", ")} once you trust the fix.`, action: unfreezeButtons("primary") }
                 : { text: report?.summary ?? "The investigation finished.", action: rollbackButton };
@@ -269,7 +270,7 @@ export function IncidentView() {
         {pending.length
           ? pending.map((a) => <ApprovalPanel key={a.id} approval={a} versionLabel={labelFor(a)} onDecided={reload} />)
           : <Lead className="!mb-0" actions={lead.action}>{lead.text}</Lead>}
-        <OutcomeFigures o={outcome} />
+        {!connected && <OutcomeFigures o={outcome} />}
       </div>
 
       <Tabs label="Incident details" tabs={tabs} active={tab} onChange={setPicked} />
@@ -303,9 +304,9 @@ export function IncidentView() {
               </Card>
               <Card title="What to do">
                 <ul className="flex flex-col gap-4 px-6 py-5 text-data">
-                  <li className="flex items-start gap-3">{contained ? <Badge tone="success">Done</Badge> : <Badge tone="accent">Needs you</Badge>}<span>Freeze issue_refund so no more bad refunds go out.</span></li>
+                  <li className="flex items-start gap-3">{contained ? <Badge tone="success">Done</Badge> : <Badge tone="accent">Needs you</Badge>}<span>{connected ? `Freeze ${containment?.toolName ?? "the repeated tool"} so no more duplicate calls go through.` : "Freeze issue_refund so no more bad refunds go out."}</span></li>
                   <li className="flex items-start gap-3">{rolledBack || resolved ? <Badge tone="success">Done</Badge> : <Badge>Next</Badge>}<span>Roll the agent back to {previous?.label ?? "the previous version"} and fix the prompt line.</span></li>
-                  <li className="flex items-start gap-3"><Badge>Next</Badge><span>Review the {blast?.affectedOrderIds.length ?? "affected"} refunded order(s) with finance.</span></li>
+                  <li className="flex items-start gap-3"><Badge>Next</Badge><span>{connected ? "Cancel the duplicate requests in the system that received them." : `Review the ${blast?.affectedOrderIds.length ?? "affected"} refunded order(s) with finance.`}</span></li>
                 </ul>
               </Card>
             </div>
@@ -359,7 +360,7 @@ export function IncidentView() {
 
         {tab === "evidence" && (
           inv && inv.steps.length ? inv.steps.map((s) => <SpecialistCard key={s.id} step={s} now={now} />) : (
-            <Card><Empty title="No evidence collected yet">{live ? "Investigate to send three specialists through the agent’s history, its configuration and the affected orders." : "This is a recorded incident; its response is on the Timeline tab."}</Empty></Card>
+            <Card><Empty title="No evidence collected yet">{live || connected ? "Investigate to send three specialists through the agent’s history, its configuration and the affected orders." : "This is a recorded incident; its response is on the Timeline tab."}</Empty></Card>
           )
         )}
 
@@ -368,7 +369,7 @@ export function IncidentView() {
             <ol className="px-6 py-6">
               <TraceItem state="done" title="Drift detected" meta={fmtTime(incident.createdAt)}>{signals}</TraceItem>
 
-              {!live && !inv ? (
+              {!live && !connected && !inv ? (
                 <TraceItem state="done" title="Contained and rolled back (recorded history)" meta="Synthetic record; this agent has no live runs">
                   <div className="divide-y divide-border rounded-lg bg-surface-elevated">{[...incident.approvals].reverse().map((a) => <ApprovalRow key={a.id} approval={a} versionLabel={labelFor(a)} />)}</div>
                 </TraceItem>

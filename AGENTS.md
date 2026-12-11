@@ -162,6 +162,11 @@ Local stack: `pnpm trueforge` (TrueForge :8790 + Groq relay :4300, data in gitig
 - **Investigator uses tools (2026-12-11):** it gets the 5 read-only `/evidence` tools beside `quarantine_tool` and is told to
   check the specialists' summary with 2 to 4 calls first. Each call is stored in `Investigation.toolTraceJson` and shown live
   on the incident page; refs a tool returned are citeable in the report.
+- **Second agent, over an API (2026-12-11):** `procurement-agent` is a scripted sample (no model, `pnpm sample-agent [--fault]`)
+  that RogueLens does not run. It asks `POST /api/v1/guard/check` before ordering and reports to `POST /api/v1/telemetry/events`,
+  both authenticated by a per-agent key (derived from `MCP_INTERNAL_TOKEN` unless `TELEMETRY_AGENT_KEY` is set; only its hash
+  is stored). Only the tool-call signals apply to it; its bad release repeats one order, which opens an incident that goes
+  through the same investigator, approval and freeze. Replay and fix checks are hidden for it.
 - **Automatic investigation (2026-12-11):** when the detector opens a new incident, `autoInvestigate()` starts the
   investigation (audit actor SYSTEM `drift-detector`), once per incident; the Investigate button stays for retries.
   The freeze still pauses for human approval. `AUTO_INVESTIGATE=false` turns it off.

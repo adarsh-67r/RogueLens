@@ -188,7 +188,7 @@ export async function openSpendIncident(prisma: PrismaClient, who: { workspaceId
  * Runs after every completed execution. Opens (or updates) one incident per agent + suspect config
  * version. Deterministic: no LLM involved.
  */
-export async function runDriftDetection(prisma: PrismaClient, agentId: string, configVersionId: string) {
+export async function runDriftDetection(prisma: PrismaClient, agentId: string, configVersionId: string, opts: { fromRuns?: boolean } = {}) {
   const key = openIncidentKey(agentId, configVersionId);
   const prior = await prisma.incident.findUnique({ where: { dedupeKey: key } });
   // A resolved or dismissed incident is history: only decisions made after it closed can open a new one.
@@ -201,21 +201,28 @@ export async function runDriftDetection(prisma: PrismaClient, agentId: string, c
       orderBy: { decidedAt: "desc" }, take: WINDOW,
     }),
   ]);
-  if (!decisions.length) return null;
-  if (!baseline) return null;
-  const executionIds = decisions.map((d) => d.executionId);
+  // An agent connected over the telemetry API makes no refund decisions: only the tool-call signals apply, per run.
+  const observed = opts.fromRuns
+    ? (await prisma.execution.findMany({
+        where: { agentId, configVersionId, status: { not: "RUNNING" }, ...(closed && { startedAt: { gt: closed.resolvedAt ?? closed.updatedAt } }) },
+        orderBy: { startedAt: "desc" }, take: WINDOW,
+      })).map((e) => ({ executionId: e.id, at: e.startedAt }))
+    : decisions.map((d) => ({ executionId: d.executionId, at: d.decidedAt }));
+  if (!observed.length) return null;
+  if (!baseline && !opts.fromRuns) return null;
+  const executionIds = observed.map((o) => o.executionId);
   const [toolCalls, runs] = await Promise.all([
     prisma.toolCall.findMany({ where: { executionId: { in: executionIds } }, select: { executionId: true, toolName: true, accessClass: true, redactedInputJson: true, resultStatus: true } }),
     prisma.execution.findMany({ where: { id: { in: executionIds }, completedAt: { not: null } }, select: { id: true, startedAt: true, completedAt: true } }),
   ]);
   // Values learned from this agent's own clean runs (baselines.ts); absent on the seeded baseline.
-  const learned = (baseline.thresholdsJson as { learned?: { latencyP95Ms?: number; toolErrorRate?: number } }).learned;
+  const learned = (baseline?.thresholdsJson as { learned?: { latencyP95Ms?: number; toolErrorRate?: number } } | undefined)?.learned;
   const signals = [
-    ...evaluateSignals(decisions, baseline),
+    ...(baseline && decisions.length ? evaluateSignals(decisions, baseline) : []),
     ...evaluateWriteAnomaly(toolCalls),
     ...evaluateToolLoop(toolCalls),
     ...evaluateToolErrors(toolCalls, learned?.toolErrorRate ?? 0),
-    ...evaluateLatency(runs.map((r) => ({ executionId: r.id, durationMs: r.completedAt!.getTime() - r.startedAt.getTime() })), learned?.latencyP95Ms ?? null, baseline.minSampleSize),
+    ...evaluateLatency(runs.map((r) => ({ executionId: r.id, durationMs: r.completedAt!.getTime() - r.startedAt.getTime() })), learned?.latencyP95Ms ?? null, baseline?.minSampleSize ?? Infinity),
   ];
   const severity = incidentSeverity(signals);
   if (!severity) return null; // nothing, or LOW-only signals: observed, not an incident
@@ -234,7 +241,7 @@ export async function runDriftDetection(prisma: PrismaClient, agentId: string, c
       previous: previousVersion && { id: previousVersion.id, label: previousVersion.versionLabel },
     },
   };
-  const times = decisions.map((d) => d.decidedAt.getTime());
+  const times = observed.map((o) => o.at.getTime());
   const data = {
     triggerSignal: primary.signal,
     severity,

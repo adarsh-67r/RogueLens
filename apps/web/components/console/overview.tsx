@@ -11,7 +11,7 @@ import { Button, Card, ConfirmButton, Empty, ErrorNote, Lead, Loading, MiniTrack
 type Overview = {
   agents: { id: string; name: string; slug: string; configuration: { activeConfigVersion: { id: string; versionLabel: string } } | null }[];
   controls: { toolName: string; state: string; version: number }[];
-  openIncidents: { id: string; triggerSignal: string; severity: string; status: string; observedValue: number | null; createdAt: string }[];
+  openIncidents: { id: string; agentId: string; triggerSignal: string; severity: string; status: string; observedValue: number | null; createdAt: string }[];
   pendingApprovals: number;
   outcome: { refundedInErrorCents: number | null; blockedAttempts: number; blockedCents: number } | null;
   versions: { id: string; versionLabel: string; releasedAt: string; releaseNotes: string }[];
@@ -49,7 +49,7 @@ export function OverviewView() {
   const v2Decisions = byVersion("v2");
   const broke = data.decisions.filter(isBroke).length;
   const running = batch.data?.batch && batch.data.batch.done < batch.data.batch.total ? batch.data.batch : null;
-  const incident = data.openIncidents[0];
+  const incident = data.openIncidents.find((i) => i.agentId === liveId);
   const frozen = data.controls.filter((c) => c.state === "BLOCK");
   const blocked = data.outcome?.blockedAttempts ? data.outcome : null;
 

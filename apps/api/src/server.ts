@@ -16,6 +16,7 @@ import { consoleRoutes } from "./routes/console";
 import { authRoutes } from "./routes/auth";
 import { healthRoutes } from "./routes/health";
 import { internalRoutes } from "./routes/internal";
+import { telemetryRoutes } from "./routes/telemetry";
 
 declare module "fastify" {
   interface FastifyInstance {
@@ -62,6 +63,7 @@ export async function buildServer(
 
   await app.register(healthRoutes, { trueforge: opts.trueforge });
   await app.register(internalRoutes, { token: opts.internalToken, trueforge: opts.trueforge });
+  await app.register(telemetryRoutes, { trueforge: opts.trueforge });
   await app.register(authRoutes);
   await app.register(agentRoutes, { trueforge: opts.trueforge });
   await app.register(consoleRoutes);

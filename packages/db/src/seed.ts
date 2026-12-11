@@ -3,6 +3,7 @@ import { AgentManifest, FixtureFiles } from "@rogue-agent/shared";
 import type { z } from "zod";
 import type { Prisma, PrismaClient } from "./generated/client";
 import { sha256, sha256Json } from "./hash";
+import { seedTelemetryAgent } from "./telemetry-agent";
 import { seedFleet } from "./fleet";
 import { hashPassword, verifyPassword } from "./password";
 
@@ -239,6 +240,7 @@ export async function seed(prisma: PrismaClient) {
   }
 
   await seedFleet(prisma, workspaceId, DEMO_WORKSPACE_SLUG, policy.id);
+  await seedTelemetryAgent(prisma, workspaceId, DEMO_WORKSPACE_SLUG, policy.id);
 
   return {
     workspace: workspace.slug,

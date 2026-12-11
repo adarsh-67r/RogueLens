@@ -1,4 +1,4 @@
-import { computeBlastRadius, executionCompleteness, type PrismaClient } from "@rogue-agent/db";
+import { computeBlastRadius, executionCompleteness, isTelemetryAgent, type PrismaClient } from "@rogue-agent/db";
 import { diffConfigVersions, type SpecialistFinding } from "@rogue-agent/shared";
 
 type Incident = { id: string; workspaceId: string; agentId: string; suspectConfigVersionId: string | null };
@@ -18,9 +18,40 @@ async function versions(prisma: PrismaClient, incident: Incident) {
   return { suspect, previous };
 }
 
+/** Tool calls per run under one version: all there is to go on for an agent connected over the telemetry API. */
+async function toolActivity(prisma: PrismaClient, incident: Incident, configVersionId: string) {
+  const runs = await prisma.execution.findMany({ where: { agentId: incident.agentId, configVersionId }, include: { toolCalls: { orderBy: { calledAt: "asc" } } } });
+  const calls = runs.flatMap((r) => r.toolCalls);
+  const writes = calls.filter((c) => c.accessClass === "GUARDED_WRITE" && c.resultStatus === "SUCCESS");
+  const repeats = new Map<string, { n: number; tool: string; run: string }>();
+  for (const c of writes) {
+    const key = `${c.executionId}|${c.toolName}|${JSON.stringify(c.redactedInputJson)}`;
+    repeats.set(key, { n: (repeats.get(key)?.n ?? 0) + 1, tool: c.toolName, run: c.executionId });
+  }
+  const worst = [...repeats.values()].sort((a, b) => b.n - a.n)[0];
+  return { runs, calls, writes, worst, duplicates: writes.length - repeats.size };
+}
+
 /** Behaviour analyst: how decisions under the suspect version differ from the previous one. */
 export async function behaviourSpecialist(prisma: PrismaClient, incident: Incident): Promise<SpecialistResult> {
   const { suspect, previous } = await versions(prisma, incident);
+  if (await isTelemetryAgent(prisma, incident.agentId)) {
+    const s = await toolActivity(prisma, incident, suspect.id);
+    const p = previous ? await toolActivity(prisma, incident, previous.id) : null;
+    const agent = await prisma.agent.findUniqueOrThrow({ where: { id: incident.agentId }, select: { name: true } });
+    const missing = p?.runs.length ? [] : ["No runs recorded under the previous config version to compare against."];
+    return {
+      status: missing.length ? "PARTIAL" : "SUCCEEDED",
+      findings: [
+        `${suspect.versionLabel}: ${s.runs.length} run(s), ${s.calls.length} tool call(s), ${s.writes.length} state-changing call(s).`,
+        ...(s.worst ? [`One run called ${s.worst.tool} with identical input ${s.worst.n} time(s).`] : []),
+        ...(p?.runs.length ? [`${previous!.versionLabel}: ${p.runs.length} run(s), at most ${p.worst?.n ?? 0} identical state-changing call(s) in a run.`] : []),
+      ],
+      evidenceRefs: s.runs.slice(0, 8).map((r) => `execution:${r.id}`), missingEvidence: missing,
+      limitations: ["RogueLens sees only what the agent reports over its telemetry API."],
+      data: { telemetry: true, agentName: agent.name, writeTool: s.worst?.tool, maxRepeats: s.worst?.n ?? 0 },
+    };
+  }
   const stats = async (configVersionId: string) => {
     const decisions = await prisma.decision.findMany({ where: { agentId: incident.agentId, configVersionId } });
     const orders = await prisma.syntheticOrder.findMany({
@@ -102,6 +133,17 @@ export async function configurationSpecialist(prisma: PrismaClient, incident: In
 
 /** Impact analyst: deterministic blast radius (§7.3). */
 export async function impactSpecialist(prisma: PrismaClient, incident: Incident): Promise<SpecialistResult> {
+  if (await isTelemetryAgent(prisma, incident.agentId)) {
+    const { suspect } = await versions(prisma, incident);
+    const s = await toolActivity(prisma, incident, suspect.id);
+    return {
+      status: "SUCCEEDED",
+      findings: [`${s.duplicates} duplicate state-changing call(s) went through under ${suspect.versionLabel}.`],
+      evidenceRefs: s.writes.slice(0, 8).map((c) => `tool_call:${c.id}`), missingEvidence: [],
+      limitations: ["Whether the duplicate calls had an outside effect has to be checked in the system that received them."],
+      data: { telemetry: true, duplicates: s.duplicates },
+    };
+  }
   const b = await computeBlastRadius(prisma, incident.id);
   const ex = b.exclusionsJson as { refundedIncorrectCents?: number; refundedIncorrectCount?: number; otherConfigVersionRuns?: number };
   return {

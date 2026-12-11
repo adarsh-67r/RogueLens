@@ -59,7 +59,7 @@ describe.skipIf(!hasDb)("seed (test database)", () => {
 
   it("seeds a recorded fleet: one healthy agent, one with a resolved incident and its memory", async () => {
     const agents = await prisma.agent.findMany({ orderBy: { slug: "asc" } });
-    expect(agents.map((x) => x.slug)).toEqual(["chargeback-agent", "refund-agent", "returns-agent"]);
+    expect(agents.map((x) => x.slug)).toEqual(["chargeback-agent", "procurement-agent", "refund-agent", "returns-agent"]);
     const returns = agents.find((x) => x.slug === "returns-agent")!;
     expect(await prisma.decision.count({ where: { agentId: returns.id } })).toBeGreaterThan(30);
     expect(await prisma.decision.count({ where: { agentId: returns.id, decisionType: "REFUND_APPROVED", policyEligibility: "INELIGIBLE" } })).toBe(0);

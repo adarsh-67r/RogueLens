@@ -3,7 +3,7 @@ import { fmtAgo } from "@/lib/api";
 import { Badge } from "./ui";
 
 export type FleetAgent = {
-  id: string; slug: string; name: string; live: boolean; version: string | null; decisions7d: number; policyBreaks7d: number;
+  id: string; slug: string; name: string; live: boolean; connected?: boolean; version: string | null; decisions7d: number; policyBreaks7d: number;
   openIncident: { id: string; status: string } | null; frozenTools: string[]; lastResolved: { id: string; resolvedAt: string | null } | null;
 };
 
@@ -35,11 +35,11 @@ export function FleetTable({ agents }: { agents: FleetAgent[] }) {
               <tr key={a.id} className="hover:bg-surface-elevated">
                 <td className="px-6 py-4">
                   <Link href={`/app/agents/${a.id}`} className="font-semibold text-foreground hover:underline">{a.name}</Link>
-                  <span className="mt-0.5 block text-label text-subtle">{a.live ? "Live on TrueForge" : "Recorded history (synthetic)"}</span>
+                  <span className="mt-0.5 block text-label text-subtle">{a.live ? "Live on TrueForge" : a.connected ? "Reports over the telemetry API" : "Recorded history (synthetic)"}</span>
                 </td>
                 <td className="px-4 py-4 text-muted max-sm:hidden">{a.version ?? "—"}</td>
-                <td className="px-4 py-4 text-right tabular-nums text-muted max-sm:hidden">{a.decisions7d}</td>
-                <td className={`px-4 py-4 text-right tabular-nums ${a.policyBreaks7d ? "font-semibold text-danger" : "text-muted"}`}>{a.policyBreaks7d}</td>
+                <td className="px-4 py-4 text-right tabular-nums text-muted max-sm:hidden">{a.connected ? "—" : a.decisions7d}</td>
+                <td className={`px-4 py-4 text-right tabular-nums ${a.policyBreaks7d ? "font-semibold text-danger" : "text-muted"}`}>{a.connected ? "—" : a.policyBreaks7d}</td>
                 <td className="px-6 py-4"><Link href={href} className="inline-block rounded-full hover:opacity-80"><State a={a} /></Link></td>
               </tr>
             );

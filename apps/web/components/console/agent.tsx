@@ -17,6 +17,7 @@ type Data = {
   controls: { toolName: string; state: string; version: number }[];
   executions: Exec[];
   live: boolean;
+  connected?: boolean;
 };
 
 export function AgentsView() {
@@ -37,7 +38,7 @@ export function AgentsView() {
               return (
                 <li key={a.id} className="flex flex-col rounded-2xl border border-border bg-surface p-6">
                   <Link href={`/app/agents/${a.id}`} className="text-title font-medium hover:underline">{a.name}</Link>
-                  <p className="text-label text-subtle">{a.live ? "Live on TrueForge" : "Recorded history (synthetic)"}</p>
+                  <p className="text-label text-subtle">{a.live ? "Live on TrueForge" : a.connected ? "Reports over the telemetry API" : "Recorded history (synthetic)"}</p>
                   <div className="mt-4"><State a={a} /></div>
                   <dl className="mt-5 grid grid-cols-3 gap-3 border-t border-border pt-4">
                     {[
@@ -98,11 +99,11 @@ export function AgentView() {
       <PageHeader
         crumbs={<Link href="/app/agents" className="hover:text-foreground">Agents</Link>}
         title={agent.name}
-        meta={<><span className="text-pretty">{agent.purpose}</span><span>{data.live ? "Live on TrueForge" : "Recorded history (synthetic), no live runs"}</span></>}
+        meta={<><span className="text-pretty">{agent.purpose}</span><span>{data.live ? "Live on TrueForge" : data.connected ? "Scripted sample agent, reports over the telemetry API" : "Recorded history (synthetic), no live runs"}</span></>}
       />
       <Lead>
         {decided.length === 0
-          ? (data.live ? "No decisions recorded yet. Start traffic from Home." : "No recorded decisions.")
+          ? (data.live ? "No decisions recorded yet. Start traffic from Home." : data.connected ? "This agent reports tool calls, not decisions. Its runs are listed below." : "No recorded decisions.")
           : `${decided.length} decisions recorded. ${broke.length === 0 ? "None broke the refund policy." : `${broke.length} ${broke.length === 1 ? "refund" : "refunds"} broke the refund policy, all made by ${brokeVersions.join(" and ")}.`}`}
       </Lead>
       <div className="mb-10">

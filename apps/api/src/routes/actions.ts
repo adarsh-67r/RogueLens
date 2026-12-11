@@ -129,7 +129,7 @@ export async function actionRoutes(instance: FastifyInstance, opts: { trueforge?
   app.post(
     "/api/incidents/:id/approvals",
     { schema: { params: Id, body: z.discriminatedUnion("actionType", [
-      z.object({ actionType: z.literal("RESTORE_TOOL"), toolName: z.enum(["issue_refund", "escalate_case"]), reason: z.string().min(3).max(500) }),
+      z.object({ actionType: z.literal("RESTORE_TOOL"), toolName: z.string().min(1).max(64), reason: z.string().min(3).max(500) }),
       z.object({ actionType: z.literal("SWITCH_CONFIG_VERSION"), targetConfigVersionId: z.uuid(), reason: z.string().min(3).max(500) }),
     ]) } },
     async (req, reply) => {
@@ -138,6 +138,9 @@ export async function actionRoutes(instance: FastifyInstance, opts: { trueforge?
       const b = req.body;
       if (b.actionType === "SWITCH_CONFIG_VERSION" && !(await db.configVersion.findFirst({ where: { id: b.targetConfigVersionId, agentId: incident.agentId, workspaceId: incident.workspaceId } }))) {
         throw new AppError("NOT_FOUND", "That version does not belong to this incident's agent.");
+      }
+      if (b.actionType === "RESTORE_TOOL" && !(await db.quarantineState.findFirst({ where: { agentId: incident.agentId, workspaceId: incident.workspaceId, toolName: b.toolName } }))) {
+        throw new AppError("NOT_FOUND", "That tool has no control on this incident's agent.");
       }
       const approval = b.actionType === "RESTORE_TOOL"
         ? await createApproval(db, { incident, toolName: b.toolName, reason: b.reason, actionType: "RESTORE_TOOL", targetState: "ALLOW", idempotencyKey: `op:${randomUUID()}`, requestedBy: req.operator!.email })

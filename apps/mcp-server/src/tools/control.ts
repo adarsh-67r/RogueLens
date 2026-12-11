@@ -15,7 +15,8 @@ export function registerControlTools(server: McpServer, prisma: PrismaClient, wh
       description:
         "Freeze one tool of the suspect agent (set it to BLOCK) so it cannot act until a human restores it. Requires human approval.",
       inputSchema: z.object({
-        toolName: z.enum(["issue_refund", "escalate_case"]),
+        // Only tools this agent has a control row for can be frozen: an unknown name has no approval to match.
+        toolName: z.string().regex(/^[a-z][a-z0-9_]{0,63}$/),
         reason: z.string().min(1).max(500),
       }),
       annotations: { readOnlyHint: false, destructiveHint: true },

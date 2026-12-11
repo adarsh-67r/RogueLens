@@ -1,4 +1,4 @@
-import { executionCompleteness, LIVE_AGENT_SLUGS, resolveEvidence, verifyEvidence } from "@rogue-agent/db";
+import { executionCompleteness, LIVE_AGENT_SLUGS, TELEMETRY_AGENT_SLUG, resolveEvidence, verifyEvidence } from "@rogue-agent/db";
 import { refundLimitCents } from "./internal";
 import { buildPostmortem } from "../services/postmortem";
 import { REPLAY_STALE_MS } from "@rogue-agent/replay";
@@ -29,7 +29,7 @@ export async function consoleRoutes(instance: FastifyInstance) {
         db.incident.findFirst({ where: { workspaceId, agentId: a.id, status: "RESOLVED" }, orderBy: { resolvedAt: "desc" }, select: { id: true, resolvedAt: true } }),
       ]);
       return {
-        id: a.id, slug: a.slug, name: a.name, live: (LIVE_AGENT_SLUGS as readonly string[]).includes(a.slug),
+        id: a.id, slug: a.slug, name: a.name, live: (LIVE_AGENT_SLUGS as readonly string[]).includes(a.slug), connected: a.slug === TELEMETRY_AGENT_SLUG,
         version: a.configuration?.activeConfigVersion.versionLabel ?? null, decisions7d: decisions, policyBreaks7d: breaks,
         openIncident: open, frozenTools: frozen.map((q) => q.toolName), lastResolved,
       };
@@ -67,8 +67,9 @@ export async function consoleRoutes(instance: FastifyInstance) {
     // The ledger on the overview: the latest 80 decisions, oldest first, each linkable to its execution.
     const decisions = recent.slice(-80).map(({ execution, ...d }) => ({ ...d, taskId: execution.taskId }));
     // The newest open incident's figures, so the status sentence can say what the freeze has stopped.
-    const top = openIncidents[0]
-      ? await db.incident.findUnique({ where: { id: openIncidents[0].id }, include: { approvals: true, blastRadius: { orderBy: { computedAt: "desc" }, take: 1 } } })
+    const mine = openIncidents.find((x) => x.agentId === liveId);
+    const top = mine
+      ? await db.incident.findUnique({ where: { id: mine.id }, include: { approvals: true, blastRadius: { orderBy: { computedAt: "desc" }, take: 1 } } })
       : null;
     const outcome = top ? await incidentOutcome(top) : null;
     return { agents, controls, openIncidents, pendingApprovals, nextApproval, outcome, versions, decisionMix: mix, decisions, fleet: await fleetSummary(workspaceId, agents) };
@@ -96,7 +97,7 @@ export async function consoleRoutes(instance: FastifyInstance) {
       }),
       db.syntheticSupportCase.count({ where: { workspaceId } }),
     ]);
-    return { agent, controls, executions, caseCount: cases, live: (LIVE_AGENT_SLUGS as readonly string[]).includes(agent.slug) };
+    return { agent, controls, executions, caseCount: cases, live: (LIVE_AGENT_SLUGS as readonly string[]).includes(agent.slug), connected: agent.slug === TELEMETRY_AGENT_SLUG };
   });
 
   app.get("/api/executions/:id", { schema: { params: Id } }, async (req) => {
@@ -145,28 +146,29 @@ export async function consoleRoutes(instance: FastifyInstance) {
       incident.suspectConfigVersionId ? db.configVersion.findUnique({ where: { id: incident.suspectConfigVersionId }, select: { id: true, versionLabel: true, versionNumber: true } }) : null,
       db.historicalIncidentMemory.findMany({ where: { workspaceId: incident.workspaceId, incidentId: { not: incident.id } }, take: 3, orderBy: { createdAt: "desc" } }),
     ]);
-    const live = (LIVE_AGENT_SLUGS as readonly string[]).includes((await db.agent.findUniqueOrThrow({ where: { id: incident.agentId }, select: { slug: true } })).slug);
-    return { incident, controls, suspect, memory, outcome: await incidentOutcome(incident), live };
+    const { slug } = await db.agent.findUniqueOrThrow({ where: { id: incident.agentId }, select: { slug: true } });
+    const live = (LIVE_AGENT_SLUGS as readonly string[]).includes(slug);
+    return { incident, controls, suspect, memory, outcome: await incidentOutcome(incident), live, connected: slug === TELEMETRY_AGENT_SLUG };
   });
 
   /**
    * What RogueLens achieved on this incident, from stored rows only: how fast it was detected and contained,
    * money refunded in error, and refunds the freeze refused since.
    */
-  async function incidentOutcome(incident: { agentId: string; suspectConfigVersionId: string | null; createdAt: Date; approvals: { actionType: string; status: string; executedAt: Date | null }[]; blastRadius: { exclusionsJson: unknown }[] }) {
+  async function incidentOutcome(incident: { agentId: string; suspectConfigVersionId: string | null; createdAt: Date; approvals: { actionType: string; status: string; toolName: string | null; executedAt: Date | null }[]; blastRadius: { exclusionsJson: unknown }[] }) {
     const firstBad = incident.suspectConfigVersionId
       ? await db.decision.findFirst({
           where: { agentId: incident.agentId, configVersionId: incident.suspectConfigVersionId, decisionType: "REFUND_APPROVED", policyEligibility: "INELIGIBLE" },
           orderBy: { decidedAt: "asc" }, select: { decidedAt: true },
         })
       : null;
-    const containedAt = incident.approvals
+    const freeze = incident.approvals
       .filter((a) => a.actionType === "QUARANTINE_TOOL" && a.status === "EXECUTED" && a.executedAt)
-      .map((a) => a.executedAt!)
-      .sort((a, b) => a.getTime() - b.getTime())[0] ?? null;
+      .sort((a, b) => a.executedAt!.getTime() - b.executedAt!.getTime())[0];
+    const containedAt = freeze?.executedAt ?? null;
     const blocked = containedAt
       ? await db.toolCall.findMany({
-          where: { agentId: incident.agentId, toolName: "issue_refund", guardDecision: "BLOCK", calledAt: { gte: containedAt } },
+          where: { agentId: incident.agentId, toolName: freeze?.toolName ?? "issue_refund", guardDecision: "BLOCK", calledAt: { gte: containedAt } },
           select: { redactedInputJson: true },
         })
       : [];

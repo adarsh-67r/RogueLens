@@ -9,5 +9,6 @@ export { computeBlastRadius } from "./blast-radius";
 export { approvalPayloadHash, executeApprovedQuarantine, type ContainmentResult } from "./containment";
 export { readTools } from "./read-tools";
 export { FLEET_AGENT_SLUGS, LIVE_AGENT_SLUGS } from "./fleet";
+export { isTelemetryAgent, TELEMETRY_AGENT_SLUG, telemetryAgentKey } from "./telemetry-agent";
 export { evaluateGuard, SPEND_WINDOW_MS, type GuardOutcome } from "./guard";
 export { captureEvidence, executionCompleteness, parseRef, resolveEvidence, verifyEvidence, type CanonicalEvidence, type EvidenceCheck } from "./evidence";
