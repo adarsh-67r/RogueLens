@@ -57,7 +57,7 @@ export function SettingsView() {
           ? `${down.join(" and ")} ${down.length === 1 ? "is" : "are"} down, so new cases and investigations will fail until ${down.length === 1 ? "it is" : "they are"} back.`
           : `Every service is up. The agent runs on ${s.models.agent} and the investigator on ${s.models.investigator}.`}
       </Lead>
-      <div className="grid gap-6 lg:grid-cols-2">
+      <div className="grid items-start gap-6 lg:grid-cols-2">
         <Card title="Services">
           <div className="divide-y divide-border">
             <Row k="Database (Neon Postgres)" v={h ? <Up ok={h.db === "ok"} /> : "…"} />
@@ -91,7 +91,7 @@ export function SettingsView() {
       <h2 className="mt-12 mb-4 text-title font-medium">When the drift detector fires</h2>
       <p className="mb-4 max-w-3xl text-data text-muted">Each signal has its own severity. An incident opens only for MEDIUM or HIGH; two different MEDIUM signals together make it HIGH. A learned baseline refuses a version that is an incident&rsquo;s suspect.</p>
       {learnError && <ErrorNote error={learnError} />}
-      <div className="grid gap-6 lg:grid-cols-2">
+      <div className={`grid items-start gap-6 ${s.baselines.length > 1 ? "lg:grid-cols-2" : ""}`}>
         {s.baselines.map((b, i) => {
           const t = b.thresholdsJson;
           const inUse = s.baselines.findIndex((x) => x.agent.id === b.agent.id) === i;

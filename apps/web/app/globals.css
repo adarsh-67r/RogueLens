@@ -67,8 +67,8 @@ body {
   font-feature-settings: "ss01", "cv11";
 }
 
-/* Headings: white at the top, fading to graphite grey, for depth. */
-h1, h2, h3 {
+/* Headings: white at the top, fading to graphite grey, for depth. Landing only; the console sets its own below. */
+:is(h1, h2, h3):not(.console *) {
   color: transparent;
   background-image: linear-gradient(180deg, #ffffff 0%, var(--color-heading) 55%, #8a909a 100%);
   -webkit-background-clip: text;
@@ -128,6 +128,14 @@ button:disabled {
   --text-title--line-height: 1.5rem;
   --text-head: 1.625rem;
   --text-head--line-height: 2.125rem;
+}
+
+/* Page titles take the landing page's white-to-graphite heading; panel titles stay solid so they scan. */
+.console h1 {
+  color: transparent;
+  background-image: linear-gradient(180deg, #ffffff 10%, #c9cdd4 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
 }
 
 /* Overview ledger: a new decision's mark fades in when the poll brings it; nothing else on the page moves. */

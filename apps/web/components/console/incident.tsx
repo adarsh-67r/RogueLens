@@ -4,7 +4,7 @@ import { useParams, useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import { api, fmtDate, fmtDuration, fmtTime, money, moneyWhole, usePoll } from "@/lib/api";
 import { signalLabel } from "@/lib/labels";
-import { ApprovalPanel, ApprovalRow, type Approval } from "./approval-panel";
+import { ApprovalPanel, ApprovalRow, isWaiting, type Approval } from "./approval-panel";
 import { Copy, FileDown } from "lucide-react";
 import { Badge, Button, buttonClass, Card, Empty, ErrorNote, Lead, Loading, PageHeader, ResponseTrack, Stat, Stats, Status, Tabs, type TrackState, type TrackStep } from "./ui";
 
@@ -136,7 +136,7 @@ export function IncidentView() {
   const { incident, controls, suspect, memory, outcome, live } = data;
   const inv = incident.investigations[0];
   const report = inv?.reportJson;
-  const pending = incident.approvals.filter((a) => a.status === "PENDING");
+  const pending = incident.approvals.filter(isWaiting);
   const blast = incident.blastRadius[0];
   const previous = incident.diagnosisJson?.versionShift.previous;
   const stageIdx = inv ? STAGES.indexOf(inv.currentStage ?? "SPECIALISTS") : -1;
@@ -152,6 +152,10 @@ export function IncidentView() {
   const who = suspect?.versionLabel ?? "the new version";
   // observedValue counts the bad refunds only for this signal; for the others it is a rate or a call count.
   const wrong = blast?.confirmedIncorrectCount || (incident.triggerSignal === "POLICY_INELIGIBLE_REFUND" ? incident.observedValue : null);
+  // The tool this incident is about; incidents on other agents freeze other tools, so copy never assumes refunds.
+  const tool = containment?.toolName ?? frozen[0]?.toolName ?? "the tool";
+  const effect = tool === "issue_refund" ? "refunds" : `calls to ${tool}`;
+  const askExpired = !!containment && containment.status === "PENDING" && !isWaiting(containment) && !frozen.length;
   const labelFor = (a: Approval) => (a.actionType === "SWITCH_CONFIG_VERSION" && a.payloadJson.targetConfigVersionId === previous?.id ? previous?.label : undefined);
 
   const act = async (key: string, fn: () => Promise<unknown>) => {
@@ -167,21 +171,23 @@ export function IncidentView() {
   });
   const propose = (body: { actionType: string; toolName?: string; targetConfigVersionId?: string; reason: string }) => act(body.actionType === "RESTORE_TOOL" ? `propose-${body.toolName}` : "propose-rollback", () => api(`/api/incidents/${id}/approvals`, { body }));
   const rollbackButton = previous && suspect && !rolledBack && !resolved && (
-    <Button variant="primary" onClick={() => propose({ actionType: "SWITCH_CONFIG_VERSION", targetConfigVersionId: previous.id, reason: `Roll back ${suspect.versionLabel}: its prompt skips the refund policy check.` })} busy={busy === "propose-rollback"} disabled={!!busy}>
+    <Button variant="primary" onClick={() => propose({ actionType: "SWITCH_CONFIG_VERSION", targetConfigVersionId: previous.id, reason: incident.triggerSignal === "POLICY_INELIGIBLE_REFUND" ? `Roll back ${suspect.versionLabel}: its prompt skips the refund policy check.` : `Roll back ${suspect.versionLabel}: the investigation traces the bad decisions to it.` })} busy={busy === "propose-rollback"} disabled={!!busy}>
       Request rollback to {previous.label}
     </Button>
   );
   const unfreezeButtons = (variant: "primary" | "ghost") => frozen.map((f) => (
-    <Button key={f.toolName} variant={variant} onClick={() => propose({ actionType: "RESTORE_TOOL", toolName: f.toolName, reason: "Fix is in place; restore refunds." })} busy={busy === `propose-${f.toolName}`} disabled={!!busy}>
+    <Button key={f.toolName} variant={variant} onClick={() => propose({ actionType: "RESTORE_TOOL", toolName: f.toolName, reason: `Fix is in place; restore ${effect}.` })} busy={busy === `propose-${f.toolName}`} disabled={!!busy}>
       Request unfreeze of {f.toolName}
     </Button>
   ));
   const investigateButton = (label: string) => <Button variant="primary" onClick={investigate} busy={busy === "investigate"}>{label}</Button>;
   // One sentence for where the incident stands, and the single next step, most urgent first.
   const lead: { text: string; action?: ReactNode } = resolved
-    ? { text: `Resolved. ${who} was rolled back${frozen.length ? ` and ${frozen.map((f) => f.toolName).join(", ")} is still frozen` : " and refunds are allowed again"}.`, action: frozen.length ? unfreezeButtons("primary") : undefined }
+    ? { text: `Resolved. ${who} was rolled back${frozen.length ? ` and ${frozen.map((f) => f.toolName).join(", ")} is still frozen` : ` and ${effect} are allowed again`}.`, action: frozen.length ? unfreezeButtons("primary") : undefined }
     : pending.length
       ? { text: "The investigation is paused on your approval. Nothing changes until you decide." }
+      : askExpired
+        ? { text: `The request to freeze ${tool} expired before anyone decided, so nothing was changed. Investigate again to ask for it again.`, action: investigateButton("Investigate again") }
       : !inv
         ? { text: `${wrong ? `${who} made ${wrong} ${wrong === 1 ? "refund" : "refunds"} the policy forbids` : `${who} is behaving unlike its baseline`}. Investigate to find the cause and contain it.`, action: investigateButton("Investigate") }
         : inv.status === "FAILED"
@@ -189,7 +195,7 @@ export function IncidentView() {
           : inv.currentStage && STAGE_WORDS[inv.currentStage]
             ? { text: `RogueLens is investigating: ${STAGE_WORDS[inv.currentStage]}.` }
             : frozen.length && !rolledBack
-              ? { text: `${frozen.map((f) => f.toolName).join(", ")} is frozen, so ${who}’s refunds are refused. Next, roll the agent back${previous ? ` to ${previous.label}` : ""}.`, action: <>{rollbackButton}{unfreezeButtons(rollbackButton ? "ghost" : "primary")}</> }
+              ? { text: `${frozen.map((f) => f.toolName).join(", ")} is frozen, so ${who}’s ${effect} are refused. Next, roll the agent back${previous ? ` to ${previous.label}` : ""}.`, action: <>{rollbackButton}{unfreezeButtons(rollbackButton ? "ghost" : "primary")}</> }
               : frozen.length && rolledBack
                 ? { text: `Rolled back to ${previous?.label ?? "the previous version"}. Unfreeze ${frozen.map((f) => f.toolName).join(", ")} once you trust the fix.`, action: unfreezeButtons("primary") }
                 : { text: report?.summary ?? "The investigation finished.", action: rollbackButton };
@@ -204,14 +210,14 @@ export function IncidentView() {
 
   const investigated = resolved || !!containment || inv?.currentStage === "DONE";
   const contained = resolved || frozen.length > 0 || containment?.status === "EXECUTED";
-  const asking = containment?.status === "PENDING";
+  const asking = !!containment && isWaiting(containment);
   const track: TrackStep[] = [
     { label: "Detected", state: "done", note: fmtTime(incident.createdAt) },
     { label: "Investigated", state: investigated ? "done" : !inv ? "waiting" : inv.status === "FAILED" ? "failed" : "active", note: inv ? timing(t(inv.startedAt), reasonEnd) : resolved ? undefined : "not started" },
     {
       label: "Your approval",
-      state: contained ? "done" : asking ? "waiting" : containment?.status === "REJECTED" ? "failed" : "todo",
-      note: containment?.decidedAt ? fmtTime(containment.decidedAt) : asking ? "waiting for you" : undefined,
+      state: contained ? "done" : asking ? "waiting" : containment?.status === "REJECTED" || askExpired || containment?.status === "EXPIRED" ? "failed" : "todo",
+      note: containment?.decidedAt ? fmtTime(containment.decidedAt) : asking ? "waiting for you" : askExpired || containment?.status === "EXPIRED" ? "expired" : undefined,
     },
     { label: "Frozen", state: contained ? "done" : "todo", note: frozen.length ? frozen.map((f) => f.toolName).join(", ") : undefined },
     { label: "Rolled back", state: rolledBack || resolved ? "done" : contained ? "waiting" : "todo", note: rolledBack ? `to ${previous?.label ?? "previous version"}` : undefined },
@@ -297,9 +303,9 @@ export function IncidentView() {
               </Card>
               <Card title="What to do">
                 <ul className="flex flex-col gap-4 px-6 py-5 text-data">
-                  <li className="flex items-start gap-3">{contained ? <Badge tone="success">Done</Badge> : <Badge tone="accent">Needs you</Badge>}<span>Freeze issue_refund so no more bad refunds go out.</span></li>
+                  <li className="flex items-start gap-3">{contained ? <Badge tone="success">Done</Badge> : <Badge tone="accent">Needs you</Badge>}<span>Freeze {tool} so no more bad {effect} go out.</span></li>
                   <li className="flex items-start gap-3">{rolledBack || resolved ? <Badge tone="success">Done</Badge> : <Badge>Next</Badge>}<span>Roll the agent back to {previous?.label ?? "the previous version"} and fix the prompt line.</span></li>
-                  <li className="flex items-start gap-3"><Badge>Next</Badge><span>Review the {blast?.affectedOrderIds.length ?? "affected"} refunded order(s) with finance.</span></li>
+                  <li className="flex items-start gap-3"><Badge>Next</Badge><span>Review the {blast ? `${blast.affectedOrderIds.length} ` : ""}affected order{blast?.affectedOrderIds.length === 1 ? "" : "s"} with finance.</span></li>
                 </ul>
               </Card>
             </div>
@@ -397,7 +403,7 @@ export function IncidentView() {
               </TraceItem>
 
               <TraceItem state={frozen.length ? "done" : stepState(3)} title="Containment applied" meta={frozen.length ? withTime(containment?.decidedAt && containment.executedAt ? `applied in ${fmtDuration(t(containment.executedAt)! - t(containment.decidedAt)!)}` : null, "the guard enforces it on every call") : undefined}>
-                {frozen.length > 0 && <p className="text-data text-muted"><span className="font-mono text-danger">{frozen.map((f) => f.toolName).join(", ")}</span> set to BLOCK (control v{frozen[0].version}). The agent still runs; its refunds are refused.</p>}
+                {frozen.length > 0 && <p className="text-data text-muted"><span className="font-mono text-danger">{frozen.map((f) => f.toolName).join(", ")}</span> set to BLOCK (control v{frozen[0].version}). The agent still runs; its {effect} are refused.</p>}
               </TraceItem>
 
               <TraceItem state={inv?.currentStage === "DONE" ? "done" : "todo"} title="Report ready" meta={inv?.completedAt ? fmtTime(inv.completedAt) : undefined} />

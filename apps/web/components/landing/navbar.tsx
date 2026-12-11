@@ -97,7 +97,13 @@ export function Navbar() {
                 <GitHubIcon className="size-[1.125rem]" />
               </a>
               <a
-                href="#investigation"
+                href="/login"
+                className={`hidden h-8 items-center rounded-full px-3 text-sm text-tint/[0.78] transition-colors duration-200 hover:text-foreground sm:inline-flex ${glass.focus}`}
+              >
+                Log in
+              </a>
+              <a
+                href="/app"
                 className={`inline-flex h-8 items-center rounded-full bg-white px-4 text-sm font-medium text-[#09090b] shadow-[0_0_20px_-4px_rgba(255,255,255,0.4)] transition-colors duration-200 hover:bg-white/90 ${glass.focus}`}
               >
                 View Demo
@@ -145,6 +151,11 @@ export function Navbar() {
                 >
                   <GitHubIcon className="size-[1.125rem]" />
                   GitHub
+                </a>
+              </li>
+              <li>
+                <a href="/login" className="flex items-center rounded-2xl px-4 py-3.5 text-base text-tint/[0.68] hover:text-foreground">
+                  Log in
                 </a>
               </li>
             </ul>

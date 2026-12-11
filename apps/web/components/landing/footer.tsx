@@ -50,7 +50,7 @@ export function Footer() {
 
           <div className="relative mt-10 flex flex-wrap items-center justify-center gap-5">
             <a
-              href="#investigation"
+              href="/app"
               className={`inline-flex h-10 items-center gap-2 rounded-full border border-zinc-400/40 bg-zinc-900/50 px-5 text-sm text-foreground shadow-[0_0_24px_-8px_rgba(161,161,170,0.5),inset_0_1px_0_rgba(255,255,255,0.08)] backdrop-blur-xl transition-colors duration-200 hover:border-zinc-300/70 ${glass.focus}`}
             >
               View the Demo <span aria-hidden="true">→</span>

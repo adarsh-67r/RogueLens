@@ -26,9 +26,9 @@ export const ui = {
   caption: "font-mono text-xs leading-5 text-tint/[0.7]",
 
   // ---- Surfaces -----------------------------------------------------------------------------------
-  // A raised panel: faint fill, hairline border, a 1px top highlight and a soft drop shadow for depth.
+  // A raised panel: near-opaque frosted fill (so the dot field never shows through text), hairline border, a 1px top highlight and a soft drop shadow for depth.
   surface:
-    "rounded-lg border border-border bg-white/[0.02] shadow-[inset_0_1px_0_rgba(255,255,255,0.04),0_28px_56px_-32px_rgba(0,0,0,0.7)]",
+    "rounded-lg border border-border bg-[#0e0f12]/90 backdrop-blur-xl shadow-[inset_0_1px_0_rgba(255,255,255,0.04),0_28px_56px_-32px_rgba(0,0,0,0.7)]",
   // Header strip of a dashboard-style panel (Hero log, Replay, Demo story).
   panelBar: "flex items-center justify-between gap-4 border-b border-border bg-white/[0.025] px-5 py-3",
   // Panel that lifts its border a little on hover. Only for panels that group content, never for buttons.

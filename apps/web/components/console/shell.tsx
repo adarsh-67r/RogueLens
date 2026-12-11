@@ -1,10 +1,10 @@
 "use client";
-import { Bot, LayoutDashboard, LogOut, ScrollText, Settings, ShieldCheck, Siren } from "lucide-react";
+import { Bot, LayoutDashboard, LogOut, PanelLeftClose, PanelLeftOpen, ScrollText, Settings, ShieldCheck, Siren } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Fragment, useEffect, type ReactNode } from "react";
+import { Fragment, useEffect, useSyncExternalStore, type ReactNode } from "react";
 import { api, usePoll } from "@/lib/api";
-import { Badge, buttonClass } from "./ui";
+import { Badge, Logo, buttonClass } from "./ui";
 
 type Me = { operator: { displayName: string; email: string; role: string } };
 type Pulse = {
@@ -18,6 +18,12 @@ const ASK: Record<string, (tool: string | null) => string> = {
   SWITCH_CONFIG_VERSION: () => "roll the agent back",
 };
 const TITLE_PREFIX = /^\(\d+\) Approval needed · /;
+
+const SIDEBAR_KEY = "rl-sidebar";
+const subscribeSidebar = (onChange: () => void) => {
+  window.addEventListener(SIDEBAR_KEY, onChange);
+  return () => window.removeEventListener(SIDEBAR_KEY, onChange);
+};
 
 const NAV = [
   { href: "/app", label: "Home", icon: LayoutDashboard, exact: true },
@@ -52,26 +58,38 @@ export function AppShell({ children }: { children: ReactNode }) {
     return () => watcher.disconnect();
   }, [waiting]);
 
+  // Collapsed to an icon rail; remembered per browser. The server always renders it wide.
+  const narrow = useSyncExternalStore(subscribeSidebar, () => localStorage.getItem(SIDEBAR_KEY) === "narrow", () => false);
+  const toggle = () => {
+    localStorage.setItem(SIDEBAR_KEY, narrow ? "wide" : "narrow");
+    window.dispatchEvent(new Event(SIDEBAR_KEY));
+  };
+
   const logout = async () => {
     await api("/api/auth/logout", { method: "POST" }).catch(() => undefined);
     window.location.assign("/login");
   };
 
-  const links = (compact: boolean) => NAV.map((n) => {
+  const links = (compact: boolean, iconOnly = false) => NAV.map((n) => {
     const active = n.exact ? path === n.href : path.startsWith(n.href);
     const count = pulse.data && n.count ? n.count(pulse.data) : 0;
     const Icon = n.icon;
     return (
       <Fragment key={n.href}>
-        {!compact && n.group && <div className="mt-5 mb-1 px-3 text-label text-subtle">{n.group}</div>}
+        {!compact && n.group && (iconOnly
+          ? <div className="mx-auto my-3 h-px w-6 bg-white/[0.08]" aria-hidden />
+          : <div className="mt-5 mb-1 px-3 text-label text-subtle">{n.group}</div>)}
         <Link
           href={n.href}
           aria-current={active ? "page" : undefined}
-          className={`flex min-h-9 items-center gap-3 rounded-lg px-3 text-data whitespace-nowrap transition-colors ${active ? "bg-surface-elevated text-foreground" : "text-muted hover:bg-surface-elevated/60 hover:text-foreground"}`}
+          title={iconOnly ? n.label : undefined}
+          className={`relative flex min-h-9 items-center gap-3 rounded-lg text-data whitespace-nowrap transition-colors ${iconOnly ? "justify-center px-0" : "px-3"} ${active ? "bg-white/[0.06] text-foreground shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]" : "text-muted hover:bg-white/[0.04] hover:text-foreground"}`}
         >
-          <Icon className="size-4 shrink-0" strokeWidth={1.75} aria-hidden />
-          {n.label}
-          {count > 0 && <span className="ml-auto grid min-w-5 place-items-center rounded-full bg-accent/15 px-1.5 text-label font-medium text-accent tabular-nums">{count}</span>}
+          <Icon className={`size-4 shrink-0 ${active ? "text-accent" : ""}`} strokeWidth={1.75} aria-hidden />
+          <span className={iconOnly ? "sr-only" : undefined}>{n.label}</span>
+          {count > 0 && (iconOnly
+            ? <span className="absolute top-1 right-2 grid min-w-4 place-items-center rounded-full bg-accent px-1 text-[0.625rem] leading-4 font-semibold text-background tabular-nums">{count}</span>
+            : <span className="ml-auto grid min-w-5 place-items-center rounded-full bg-accent/15 px-1.5 text-label font-medium text-accent tabular-nums">{count}</span>)}
         </Link>
       </Fragment>
     );
@@ -87,15 +105,24 @@ export function AppShell({ children }: { children: ReactNode }) {
   return (
     <div className="flex min-h-dvh">
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-2 focus:top-2 focus:z-50 focus:rounded focus:bg-surface focus:px-3 focus:py-2">Skip to content</a>
-      <aside className="sticky top-0 flex h-dvh w-56 shrink-0 flex-col border-r border-border bg-background max-md:hidden">
-        <Link href="/" className="flex h-14 items-center px-6 text-title font-medium tracking-tight">
-          RogueLens
+      {/* Floats off the page edge as a glass panel, like the landing page's navbar. */}
+      <aside className={`sticky top-3 my-3 ml-3 flex h-[calc(100dvh-1.5rem)] ${narrow ? "w-16" : "w-56"} shrink-0 flex-col transition-[width] duration-300 ease-[var(--ease-out-expo)] motion-reduce:transition-none overflow-hidden rounded-3xl border border-white/[0.08] bg-white/[0.03] shadow-[inset_0_1px_0_rgba(255,255,255,0.12),0_40px_80px_-40px_rgba(0,0,0,0.9)] backdrop-blur-2xl max-md:hidden`}>
+        <Link href="/" title={narrow ? "RogueLens" : undefined} className={`flex h-14 items-center gap-2.5 text-title font-medium tracking-tight ${narrow ? "justify-center" : "px-5"}`}>
+          <Logo className="size-6 shrink-0" />
+          <span className={narrow ? "sr-only" : undefined}>RogueLens</span>
         </Link>
-        <nav aria-label="Console" className="flex flex-col gap-0.5 px-3">
-          {links(false)}
+        <nav aria-label="Console" className={`flex flex-col gap-0.5 ${narrow ? "px-2" : "px-3"}`}>
+          {links(false, narrow)}
         </nav>
-        <div className="mt-auto flex items-center gap-2 border-t border-border px-4 py-3">
-          <div className="min-w-0 flex-1 text-label">
+        <button type="button" onClick={toggle} aria-label={narrow ? "Expand sidebar" : "Collapse sidebar"} title={narrow ? "Expand sidebar" : "Collapse sidebar"}
+          className={`mt-auto mb-2 flex min-h-9 items-center gap-3 rounded-lg text-data text-subtle transition-colors hover:bg-white/[0.04] hover:text-foreground ${narrow ? "mx-2 justify-center" : "mx-3 px-3"}`}>
+          {narrow ? <PanelLeftOpen className="size-4" strokeWidth={1.75} aria-hidden /> : <><PanelLeftClose className="size-4" strokeWidth={1.75} aria-hidden />Collapse</>}
+        </button>
+        <div className={`flex items-center gap-2.5 border-t border-white/[0.08] py-3 ${narrow ? "flex-col px-2" : "px-4"}`}>
+          <span title={narrow ? me.data?.operator.displayName : undefined} className="grid size-8 shrink-0 place-items-center rounded-full bg-surface-elevated text-label font-medium text-muted" aria-hidden>
+            {me.data?.operator.displayName.split(" ").map((w) => w[0]).join("").slice(0, 2).toUpperCase()}
+          </span>
+          <div className={`min-w-0 flex-1 text-label ${narrow ? "sr-only" : ""}`}>
             <div className="truncate font-medium text-foreground">{me.data?.operator.displayName ?? "…"}</div>
             <div className="truncate text-subtle">{me.data?.operator.email}</div>
           </div>
@@ -106,20 +133,20 @@ export function AppShell({ children }: { children: ReactNode }) {
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-10 flex h-14 items-center gap-3 border-b border-border bg-background px-4 text-label md:px-8">
-          <Link href="/" className="text-data font-semibold md:hidden">RogueLens</Link>
+        <header className="sticky top-0 z-10 flex h-14 items-center gap-3 border-b border-border bg-background/70 px-4 text-label backdrop-blur-xl md:px-8">
+          <Link href="/" className="flex items-center gap-2 text-data font-semibold md:hidden"><Logo className="size-5" />RogueLens</Link>
           <span className="text-muted max-sm:hidden">Demo workspace, synthetic data only</span>
           {state && (
             <Link href={state.href} className="ml-auto rounded-full"><Badge tone={state.tone}>{state.text}</Badge></Link>
           )}
         </header>
         {/* Below md the sidebar is hidden; this row keeps every page one tap away. */}
-        <nav aria-label="Console" className="sticky top-14 z-10 flex gap-1 overflow-x-auto border-b border-border bg-background px-3 py-1 md:hidden">
+        <nav aria-label="Console" className="sticky top-14 z-10 flex gap-1 overflow-x-auto border-b border-border bg-background/70 px-3 py-1 backdrop-blur-xl md:hidden">
           {links(true)}
           <button onClick={logout} className={buttonClass("ghost")}>Sign out</button>
         </nav>
         {showAlert && next && (
-          <div role="status" className="sticky top-14 z-10 border-b border-accent/30 bg-background max-md:top-[109px]">
+          <div role="status" className="sticky top-14 z-10 border-b border-accent/30 bg-background/80 backdrop-blur-xl max-md:top-[109px]">
             <div className="flex flex-wrap items-center gap-x-4 gap-y-2 bg-accent/8 px-4 py-2.5 text-data md:px-8">
               <ShieldCheck className="size-5 shrink-0 text-accent" aria-hidden />
               <span className="min-w-0 flex-1 basis-64 font-medium text-foreground">

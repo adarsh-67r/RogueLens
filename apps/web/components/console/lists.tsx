@@ -3,7 +3,7 @@ import { ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { fmtDate, fmtTime, short, usePoll } from "@/lib/api";
 import { actorLabel, auditLabel, signalLabel } from "@/lib/labels";
-import { ApprovalPanel, ApprovalRow, type Approval } from "./approval-panel";
+import { ApprovalPanel, ApprovalRow, isWaiting, type Approval } from "./approval-panel";
 import { Card, Empty, ErrorNote, Lead, Loading, MiniTrack, PageHeader, Status, buttonClass } from "./ui";
 
 type Incident = { id: string; triggerSignal: string; severity: string; status: string; sampleSize: number; createdAt: string; agent: { name: string } };
@@ -63,8 +63,8 @@ type ApprovalWithIncident = Approval & { incident: { id: string; triggerSignal: 
 
 export function ApprovalsView() {
   const { data, error, reload } = usePoll<{ items: ApprovalWithIncident[] }>("/api/approvals", 3000);
-  const pending = data?.items.filter((a) => a.status === "PENDING") ?? [];
-  const history = data?.items.filter((a) => a.status !== "PENDING") ?? [];
+  const pending = data?.items.filter(isWaiting) ?? [];
+  const history = data?.items.filter((a) => !isWaiting(a)) ?? [];
   return (
     <>
       <PageHeader title="Approvals" meta="RogueLens never freezes, unfreezes or rolls back an agent on its own. Each change waits here for a signed-in operator." />

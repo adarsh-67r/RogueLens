@@ -94,6 +94,13 @@ The TrueForge SDK is imported only inside `packages/trueforge-adapter`.
   healthy. Enum codes become words through `lib/labels.ts`. Icons are `lucide-react`; no component kit. Amounts use
   `money()`/`moneyWhole()` in `lib/api.ts` (rupees, every fixture order is INR). Below 768px the sidebar becomes a scrolling
   nav row in `shell.tsx`.
+  **Console look (2026-12-11):** the console shares the landing page's dot field and glass: `Card`, `Stats` and the approval
+  panel are frosted (`bg-surface/70 backdrop-blur-xl`, inset top highlight), buttons are pills (primary white with a soft glow),
+  page `h1`s use the landing's white-to-grey heading while panel titles stay solid. The sidebar floats as a glass panel and
+  collapses to an icon rail (remembered in `localStorage` key `rl-sidebar`). The mark is `Logo` in `ui.tsx` (same drawing as
+  `app/icon.svg`): an R framed by three rounded corners, the red point standing where the fourth corner should be.
+  `usePoll` keeps the last answer per path in memory, so reopening a page shows it at once and refreshes behind it.
+  An approval past `expiresAt` is never shown as waiting (`isWaiting()` in `approval-panel.tsx`; `/api/overview` counts only unexpired ones).
 - `apps/api`: Fastify 5 + `fastify-type-provider-zod`. `buildServer()` in `src/server.ts` emits the §8.1
   error envelope. Routes: `GET /api/health` and `/api/auth/{login,logout,me}` (scrypt passwords, HttpOnly
   cookie, only `sha256(token)` stored). `requireAuth` preHandler in `src/plugins/require-auth.ts`.
