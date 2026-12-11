@@ -77,7 +77,7 @@ Early implementation. Read these before writing code:
 The TrueForge SDK is imported only inside `packages/trueforge-adapter`.
 
 **Current code (Phases 1–9 thin vertical slice, verified live end to end on Neon + TrueForge + Groq):**
-- `apps/web`: Next.js 16 App Router + Tailwind v4. Landing page (`app/(public)/page.tsx`, `components/landing/`),
+- `apps/web`: Next.js 16 App Router + Tailwind v4. Landing page (`app/page.tsx`, `components/landing/`),
   `/login`, and the operator console under `/app` (overview with demo runbook, agents, execution flight
   recorder, incidents with the investigation trace + approval panel, approvals, audit log, replays, settings), in
   `components/console/`. The browser reaches Fastify via a `next.config.ts` rewrite of `/api/*` (same-origin
