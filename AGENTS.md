@@ -200,7 +200,7 @@ Local stack: `pnpm trueforge` (TrueForge :8790 + Groq relay :4300, data in gitig
   instance sat at its memory limit, unresponsive. So the image runs `scripts/backend.mjs` instead: two processes (TrueForge,
   started directly via `TRUEFORGE_BIN`; and one process for relay + MCP + API), each heap capped by `NODE_OPTIONS`.
   **Sleep (2026-12-12):** every web page pings `GET /api/auth/demo` (no database) to start the wake-up early, `/login`
-  shows a connecting state until it answers, and `.github/workflows/keep-awake.yml` pings every 10 minutes (remove after judging).
+  shows a connecting state until it answers, and an external cron-job.org ping hits it every 10 minutes (remove after judging).
   `backend.mjs` starts the API first and TrueForge last, so sign-in works before TrueForge is up; runs and investigations
   started in that window fail or fall back to the rules report.
 - **Docs page (2026-12-12):** `/docs` (public) documents how RogueLens works: `apps/web/app/docs/page.tsx` renders
