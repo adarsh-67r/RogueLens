@@ -7,7 +7,7 @@ const services = [
   { name: "trueforge", cmd: "node scripts/start-trueforge.mjs" },
   { name: "mcp", cmd: "pnpm --filter @rogue-agent/mcp-server start" },
   { name: "api", cmd: "pnpm --filter @rogue-agent/api start" },
-  { name: "web", cmd: "pnpm --filter web dev" },
+  { name: "web", cmd: `pnpm --filter web ${process.env.NODE_ENV === "production" ? "start" : "dev"}` },
 ];
 const MAX_QUICK_EXITS = 5; // a service that keeps dying within 30 s is broken, not unlucky
 let stopping = false;
