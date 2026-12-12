@@ -1,0 +1,31 @@
+# Render Blueprint: the RogueLens backend (see Dockerfile). The web app deploys to Vercel with
+# API_INTERNAL_URL set to this service's https URL.
+services:
+  - type: web
+    name: roguelens-api
+    runtime: docker
+    plan: starter # free also works but sleeps after 15 idle minutes and has the same 512 MB
+    healthCheckPath: /api/health
+    envVars:
+      - key: DATABASE_URL
+        sync: false
+      - key: DIRECT_DATABASE_URL
+        sync: false
+      - key: AUTH_COOKIE_SECRET
+        sync: false
+      - key: DEMO_OPERATOR_EMAIL
+        sync: false
+      - key: DEMO_OPERATOR_PASSWORD
+        sync: false
+      - key: GROQ_API_KEY
+        sync: false
+      - key: MCP_INTERNAL_TOKEN
+        generateValue: true
+      - key: GROQ_MODEL_ID
+        value: openai/gpt-oss-20b
+      - key: GROQ_INVESTIGATOR_MODEL_ID
+        value: openai/gpt-oss-120b
+      - key: DEMO_MODE
+        value: "true"
+      - key: FALLBACK_API_KEY
+        sync: false

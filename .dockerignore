@@ -1,0 +1,15 @@
+**/node_modules
+**/.next
+**/*.tsbuildinfo
+packages/db/src/generated
+.env
+.env.*
+!.env.example
+.trueforge
+.git
+.claude
+.vercel
+graphify-out
+docs
+coverage
+*.log

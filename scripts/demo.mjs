@@ -54,5 +54,6 @@ function stop() {
 process.on("SIGINT", stop);
 process.on("SIGTERM", stop);
 
-for (const service of services) start(service);
+const noWeb = process.argv.includes("--no-web"); // backend container: the web app is deployed separately
+for (const service of services) if (!(noWeb && service.name === "web")) start(service);
 console.log("RogueLens is starting. Console: http://localhost:3000/app  (Ctrl+C stops everything)");
