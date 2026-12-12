@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Geist, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
+import { WakeBackend } from "@/components/site/wake-backend";
 
 const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
 const jetbrainsMono = JetBrains_Mono({ variable: "--font-jetbrains-mono", subsets: ["latin"] });
@@ -25,6 +26,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
       suppressHydrationWarning
     >
       <body className="text-foreground antialiased" suppressHydrationWarning>
+        <WakeBackend />
         {children}
       </body>
     </html>
