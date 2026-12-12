@@ -1,7 +1,7 @@
 "use client";
-import { Check, CircleAlert, CircleCheck, Circle, CircleDot, Clock, X } from "lucide-react";
+import { Check, CircleAlert, CircleCheck, Circle, CircleDot, Clock, Lock, X } from "lucide-react";
 import Link from "next/link";
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { statusLabel } from "@/lib/labels";
 
 export type Tone = "neutral" | "accent" | "success" | "warning" | "danger";
@@ -32,8 +32,8 @@ export function Logo({ className = "size-6" }: { className?: string }) {
   );
 }
 
-export function Badge({ tone = "neutral", children }: { tone?: Tone; children: ReactNode }) {
-  const Icon = TONES[tone].icon;
+export function Badge({ tone = "neutral", icon, children }: { tone?: Tone; icon?: typeof Circle; children: ReactNode }) {
+  const Icon = icon ?? TONES[tone].icon;
   return (
     <span className="inline-flex items-center gap-1.5 font-sans text-label font-medium whitespace-nowrap text-foreground">
       <Icon className={`size-3.5 shrink-0 ${TONES[tone].color}`} aria-hidden />
@@ -43,16 +43,21 @@ export function Badge({ tone = "neutral", children }: { tone?: Tone; children: R
 }
 
 const STATUS_TONE: Record<string, Tone> = {
-  BLOCK: "danger", FAILED: "danger", HIGH: "danger", SUPPORTED_DIFFERENCE: "danger", CONFIRMED_INCORRECT: "danger",
+  FAILED: "danger", HIGH: "danger", SUPPORTED_DIFFERENCE: "danger", CONFIRMED_INCORRECT: "danger",
   OPEN: "accent", INVESTIGATING: "accent", AWAITING_APPROVAL: "accent", PENDING: "accent", REQUIRE_APPROVAL: "accent", RUNNING: "accent",
   MEDIUM: "warning", EXPIRED: "warning", PARTIAL: "warning", INCONCLUSIVE: "warning", INTERRUPTED: "warning",
-  ALLOW: "success", CONTAINED: "success", RESOLVED: "success", EXECUTED: "success", APPROVED: "success", SUCCEEDED: "success", COMPLETE: "success", CONFIRMED_CORRECT: "success", PASSED: "success",
+  BLOCK: "success", ALLOW: "success", CONTAINED: "success", RESOLVED: "success", EXECUTED: "success", APPROVED: "success", SUCCEEDED: "success", COMPLETE: "success", CONFIRMED_CORRECT: "success", PASSED: "success",
 };
 
 /** A backend enum as a chip with words; the tone only encodes what the API returned. */
 export function Status({ value }: { value: string | null | undefined }) {
   if (!value) return <Badge>None</Badge>;
-  return <Badge tone={STATUS_TONE[value] ?? "neutral"}>{statusLabel(value)}</Badge>;
+  return <Badge tone={STATUS_TONE[value] ?? "neutral"} icon={value === "BLOCK" ? Lock : undefined}>{statusLabel(value)}</Badge>;
+}
+
+/** A frozen tool is the freeze working: contained (green), with a lock so it never reads as "healthy". */
+export function FrozenBadge({ children }: { children: ReactNode }) {
+  return <Badge tone="success" icon={Lock}>{children}</Badge>;
 }
 
 /** A panel. Children bring their own padding (px-6), so tables and lists can run edge to edge. */
@@ -101,9 +106,14 @@ const STATE_WORDS: Record<TrackState, string> = { done: "done", active: "in prog
 /** The response in its real order: where this incident is, what is behind it and what is still ahead. */
 export function ResponseTrack({ steps }: { steps: TrackStep[] }) {
   return (
+    // On phones only the current step shows (the bars above count the rest), so the approval panel stays near the top.
     <ol aria-label="Response progress" className="flex flex-col gap-4 py-2 sm:flex-row sm:gap-0">
+      <li aria-hidden className="flex gap-1 sm:hidden">
+        {steps.map((s) => <span key={s.label} className={`h-1 flex-1 rounded-full ${s.state === "done" ? "bg-success" : s.state === "failed" ? "bg-danger" : s.state === "todo" ? "bg-border" : "bg-accent"}`} />)}
+      </li>
       {steps.map((s, i) => (
-        <li key={s.label} aria-current={s.state === "active" || s.state === "waiting" ? "step" : undefined} className="flex min-w-0 gap-3 sm:flex-1 sm:flex-col sm:gap-2.5 sm:last:flex-none">
+        <li key={s.label} aria-current={s.state === "active" || s.state === "waiting" ? "step" : undefined}
+          className={`flex min-w-0 gap-3 sm:flex-1 sm:flex-col sm:gap-2.5 sm:last:flex-none ${i === current(steps) ? "" : "max-sm:sr-only"}`}>
           <div className="flex items-center">
             <span className={`grid size-6 shrink-0 place-items-center rounded-full text-label font-medium ${DOT[s.state]} ${s.state === "active" ? "motion-safe:animate-pulse" : ""}`} aria-hidden>
               {s.state === "done" ? <Check className="size-3.5" /> : s.state === "failed" ? <X className="size-3.5" /> : i + 1}
@@ -120,6 +130,9 @@ export function ResponseTrack({ steps }: { steps: TrackStep[] }) {
   );
 }
 
+/** The step to show on phones: the first one not done, or the last. */
+const current = (steps: TrackStep[]) => { const i = steps.findIndex((s) => s.state !== "done"); return i < 0 ? steps.length - 1 : i; };
+
 const REACHED: Record<string, number> = { OPEN: 1, INVESTIGATING: 1, AWAITING_APPROVAL: 2, CONTAINED: 4, RESOLVED: 5 };
 /** The track in miniature for lists, from the incident's status alone. */
 export function MiniTrack({ status }: { status: string }) {
@@ -131,11 +144,24 @@ export function MiniTrack({ status }: { status: string }) {
   );
 }
 
+/** Ids that tie a tab to its panel: give the panel `{...tabPanel(id)}`. */
+export const tabPanel = (id: string) => ({ role: "tabpanel", id: `panel-${id}`, "aria-labelledby": `tab-${id}`, tabIndex: 0 }) as const;
+
 export function Tabs<T extends string>({ label, tabs, active, onChange }: { label: string; tabs: { id: T; label: ReactNode }[]; active: T; onChange: (id: T) => void }) {
+  const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
+    const i = tabs.findIndex((t) => t.id === active);
+    const next = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: tabs.length - 1 }[e.key];
+    if (next === undefined) return;
+    e.preventDefault();
+    const t = tabs[(next + tabs.length) % tabs.length];
+    onChange(t.id);
+    document.getElementById(`tab-${t.id}`)?.focus();
+  };
   return (
-    <div role="tablist" aria-label={label} className="mb-6 flex gap-6 overflow-x-auto border-b border-border">
+    <div role="tablist" aria-label={label} onKeyDown={onKey} className="mb-6 flex gap-6 overflow-x-auto border-b border-border">
       {tabs.map((t) => (
-        <button key={t.id} type="button" role="tab" aria-selected={t.id === active} onClick={() => onChange(t.id)}
+        <button key={t.id} id={`tab-${t.id}`} type="button" role="tab" aria-selected={t.id === active} aria-controls={`panel-${t.id}`}
+          tabIndex={t.id === active ? 0 : -1} onClick={() => onChange(t.id)}
           className={`min-h-11 shrink-0 border-b px-0.5 text-data font-medium transition-colors ${t.id === active ? "border-foreground text-foreground" : "border-transparent text-muted hover:text-foreground"}`}>
           {t.label}
         </button>
@@ -189,9 +215,16 @@ export function ConfirmButton({
   children, confirmLabel, warning, onConfirm, variant = "ghost", busy, disabled,
 }: { children: ReactNode; confirmLabel: string; warning: string; onConfirm: () => void; variant?: Variant; busy?: boolean; disabled?: boolean }) {
   const [armed, setArmed] = useState(false);
-  if (!armed) return <Button variant={variant} onClick={() => setArmed(true)} busy={busy} disabled={disabled}>{children}</Button>;
+  const box = useRef<HTMLSpanElement>(null);
+  const touched = useRef(false);
+  // The clicked button unmounts, so move focus to the button that replaced it (confirm when armed, the trigger after).
+  useEffect(() => {
+    if (touched.current) box.current?.querySelector("button")?.focus();
+    touched.current = true;
+  }, [armed]);
+  if (!armed) return <span ref={box} className="contents"><Button variant={variant} onClick={() => setArmed(true)} busy={busy} disabled={disabled}>{children}</Button></span>;
   return (
-    <span role="group" aria-label={confirmLabel} className="flex flex-wrap items-center gap-2">
+    <span ref={box} role="group" aria-label={confirmLabel} className="flex flex-wrap items-center gap-2">
       <span className="text-label text-muted">{warning}</span>
       <Button variant="danger" onClick={() => { setArmed(false); onConfirm(); }} busy={busy}>{confirmLabel}</Button>
       <Button variant="ghost" onClick={() => setArmed(false)}>Cancel</Button>
@@ -240,7 +273,7 @@ export function Ref({ href, children }: { href: string; children: ReactNode }) {
 export function Lead({ children, actions, className = "" }: { children: ReactNode; actions?: ReactNode; className?: string }) {
   return (
     <section aria-label="Current status" className={`mb-10 flex flex-wrap items-center gap-x-8 gap-y-4 py-1 ${className}`}>
-      <p className="max-w-2xl min-w-0 flex-1 basis-80 text-[1.1875rem] leading-8 text-foreground text-pretty" aria-live="polite">{children}</p>
+      <p className="max-w-2xl min-w-0 flex-1 basis-80 text-[1.1875rem] leading-8 text-foreground text-pretty">{children}</p>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
     </section>
   );

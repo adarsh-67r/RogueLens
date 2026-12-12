@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { fmtDate, short, usePoll } from "@/lib/api";
+import { fmtDate, fmtDuration, short, usePoll } from "@/lib/api";
 import { Badge, Card, ErrorNote, Lead, Loading, PageHeader, Ref, Status } from "./ui";
 
 type Run = {
@@ -36,7 +36,7 @@ function Side({ role, label, runs }: { role: string; label: string; runs: Run[] 
                   {d?.decision ? <Status value={d.decision} /> : <Status value={r.status} />}
                   {d && <Badge tone={d.calledPolicyCheck ? "success" : "danger"}>{d.calledPolicyCheck ? "checked policy" : "skipped policy check"}</Badge>}
                   {fallback && <Badge tone="warning">fallback model {fallback}</Badge>}
-                  <span className="ml-auto text-label text-subtle tabular-nums">{r.durationMs != null ? `${(r.durationMs / 1000).toFixed(1)}s` : ""}</span>
+                  <span className="ml-auto text-label text-subtle tabular-nums">{r.durationMs != null ? fmtDuration(r.durationMs) : ""}</span>
                 </div>
                 {d && d.toolsCalled.length > 0 && <p className="mt-1.5 font-mono text-label text-muted">{d.toolsCalled.join(", then ")}</p>}
                 {d?.finalMessage && <p className="mt-1 line-clamp-2 text-data text-muted">{d.finalMessage}</p>}
@@ -83,7 +83,7 @@ export function ReplayView() {
     <>
       <PageHeader
         crumbs={<><Link href={`/app/incidents/${replay.incidentId}`} className="hover:text-foreground">Incident</Link> / Replay</>}
-        title="Counterfactual replay"
+        title="Replay: would the old version decide differently?"
         meta={<>
           {running ? <Status value="RUNNING" /> : <Status value={replay.resultClass} />}
           <span>{replay.interventionSummary}</span>

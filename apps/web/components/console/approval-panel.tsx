@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { api, fmtTime, short } from "@/lib/api";
+import { statusLabel } from "@/lib/labels";
 import { ShieldCheck, TimerOff } from "lucide-react";
 import { Button, Status } from "./ui";
 
@@ -87,8 +88,8 @@ export function ApprovalPanel({ approval, versionLabel, onDecided }: { approval:
         <label className="mt-5 block max-w-2xl text-data font-medium text-foreground">
           Your reason <span className="font-normal text-muted">(required, recorded in the audit log)</span>
           <textarea value={rationale} onChange={(e) => setRationale(e.target.value)} rows={2}
-            placeholder="e.g. Evidence shows v2 skips the policy check for GOLD customers."
-            className="mt-2 w-full resize-none rounded-lg border border-border bg-background px-3 py-2.5 text-data font-normal text-foreground outline-none placeholder:text-subtle focus:border-accent" />
+            placeholder="e.g. The evidence shows the new version skips a required check."
+            className="mt-2 w-full resize-none rounded-lg border border-border bg-background px-3 py-2.5 text-data font-normal text-foreground outline-none placeholder:text-subtle focus:border-accent focus-visible:ring-2 focus-visible:ring-accent/40" />
         </label>
         {error && <p role="alert" className="mt-2 text-data text-danger">{error}</p>}
         <div className="mt-4 flex flex-wrap gap-3">
@@ -99,12 +100,16 @@ export function ApprovalPanel({ approval, versionLabel, onDecided }: { approval:
         </div>
         </>}
       </div>
-      <dl className="flex flex-wrap gap-x-8 gap-y-1 border-t border-border px-6 py-3 text-label">
+      {/* What the approval is bound to: kept for auditors, folded away so the decision reads first. */}
+      <details className="group border-t border-border px-6 py-3 text-label">
+      <summary className="cursor-pointer text-subtle hover:text-foreground">Technical details: what this approval is bound to</summary>
+      <dl className="mt-2 flex flex-wrap gap-x-8 gap-y-1">
         <div className="flex gap-2"><dt className="text-subtle">Scope</dt><dd className="font-mono text-muted">{scope}</dd></div>
-        <div className="flex gap-2"><dt className="text-subtle">Target</dt><dd className="font-mono text-muted">{approval.targetState === "BLOCK" || approval.targetState === "ALLOW" ? approval.targetState : versionLabel ?? short(approval.targetState)}</dd></div>
+        <div className="flex gap-2"><dt className="text-subtle">Target</dt><dd className="font-mono text-muted">{approval.targetState === "BLOCK" || approval.targetState === "ALLOW" ? statusLabel(approval.targetState) : versionLabel ?? short(approval.targetState)}</dd></div>
         <div className="flex gap-2"><dt className="text-subtle">Payload</dt><dd className="font-mono text-muted">sha256:{approval.payloadHash.slice(0, 16)}…</dd></div>
         <div className="flex gap-2"><dt className="text-subtle">Control version</dt><dd className="text-muted">expects v{approval.expectedControlVersion}</dd></div>
       </dl>
+      </details>
     </section>
   );
 }

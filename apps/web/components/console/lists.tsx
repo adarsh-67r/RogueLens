@@ -62,8 +62,9 @@ export function IncidentsView() {
 type ApprovalWithIncident = Approval & { incident: { id: string; triggerSignal: string } };
 
 export function ApprovalsView() {
-  const { data, error, reload } = usePoll<{ items: ApprovalWithIncident[] }>("/api/approvals", 3000);
+  const { data, error, reload } = usePoll<{ items: ApprovalWithIncident[]; versions: { id: string; versionLabel: string }[] }>("/api/approvals", 3000);
   const pending = data?.items.filter(isWaiting) ?? [];
+  const versionLabel = (a: Approval) => (a.actionType === "SWITCH_CONFIG_VERSION" ? data?.versions.find((v) => v.id === a.targetState)?.versionLabel : undefined);
   const history = data?.items.filter((a) => !isWaiting(a)) ?? [];
   return (
     <>
@@ -79,12 +80,12 @@ export function ApprovalsView() {
           {pending.map((a) => (
             <div key={a.id}>
               <Link href={`/app/incidents/${a.incident.id}`} className="mb-2 inline-block text-label text-muted hover:text-foreground">From incident {short(a.incident.id)}: {signalLabel(a.incident.triggerSignal)}</Link>
-              <ApprovalPanel approval={a} onDecided={reload} />
+              <ApprovalPanel approval={a} versionLabel={versionLabel(a)} onDecided={reload} />
             </div>
           ))}
           <Card title="History">
             {history.length === 0 ? <Empty title="No decisions yet" /> : (
-              <div className="divide-y divide-border">{history.map((a) => <ApprovalRow key={a.id} approval={a} />)}</div>
+              <div className="divide-y divide-border">{history.map((a) => <ApprovalRow key={a.id} approval={a} versionLabel={versionLabel(a)} />)}</div>
             )}
           </Card>
         </div>

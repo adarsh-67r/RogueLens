@@ -94,7 +94,10 @@ The TrueForge SDK is imported only inside `packages/trueforge-adapter`.
   healthy. Enum codes become words through `lib/labels.ts`. Icons are `lucide-react`; no component kit. Amounts use
   `money()`/`moneyWhole()` in `lib/api.ts` (rupees, every fixture order is INR). Below 768px the sidebar becomes a scrolling
   nav row in `shell.tsx`.
-  **Console look (2026-12-11):** the console shares the landing page's dot field and glass: `Card`, `Stats` and the approval
+  **Frozen is contained (2026-12-12):** a frozen tool (BLOCK) is green with a lock (`FrozenBadge` / `Status`), never red; red
+  stays for harm (refunds in error). The landing page uses the console's blue for "needs you" (`--color-accent` under `.landing`).
+  `apps/web/proxy.ts` sends signed-out visitors on `/app/*` to `/login?next=` (checks the cookie exists; the API validates it).
+  **Console look (2026-12-11):** the console has its own dot field and glass (the landing page is flat graphite): `Card`, `Stats` and the approval
   panel are frosted (`bg-surface/70 backdrop-blur-xl`, inset top highlight), buttons are pills (primary white with a soft glow),
   page `h1`s use the landing's white-to-grey heading while panel titles stay solid. The sidebar floats as a glass panel and
   collapses to an icon rail (remembered in `localStorage` key `rl-sidebar`). The mark is `Logo` in `ui.tsx` (same drawing as
@@ -188,6 +191,13 @@ Local stack: `pnpm trueforge` (TrueForge :8790 + Groq relay :4300, data in gitig
   from stored records only (no model call); the incident page has Download and Copy buttons once a report exists.
 - **`pnpm demo`** (`scripts/demo.mjs`) runs the four services without file watching and restarts any that exits (the MCP
   server once died mid-rehearsal with no stack trace).
+- **Deployment (2026-12-12):** web on Vercel (root `apps/web`, `API_INTERNAL_URL` = the Render URL, so `/api/*` is proxied and
+  the cookie stays first-party). Backend is one Docker image on Render (`Dockerfile`, `render.yaml`): TrueForge + relay, MCP and
+  API under `scripts/demo.mjs --no-web`, talking over loopback; only the API (`HOST=0.0.0.0`, port 4000) is exposed.
+- **Demo account (2026-12-12):** while `DEMO_MODE=true`, `POST /api/auth/demo` signs a visitor in as the seeded demo
+  operator without a password, and `/login` shows "Use the demo account" (`GET /api/auth/demo` says whether it is on).
+  It exists so judges can open the deployed console; the password is never sent to the browser. Turn `DEMO_MODE` off for
+  anything that is not synthetic.
 - **TrueForge SSRF guard** blocks loopback MCP URLs; `pnpm trueforge` allowlists `127.0.0.1`/`localhost` only.
 - **Tool approval (verified live):** `requireApprovalForTools` pauses the turn with `tool.approval_required`;
   approve/deny via `respondToToolApproval`. Denied tools never run. The monitored refund agent sets it to `[]`

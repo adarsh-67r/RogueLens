@@ -1,5 +1,5 @@
 "use client";
-import { Bot, LayoutDashboard, LogOut, PanelLeftClose, PanelLeftOpen, ScrollText, Settings, ShieldCheck, Siren } from "lucide-react";
+import { Bot, CloudOff, LayoutDashboard, LogOut, PanelLeftClose, PanelLeftOpen, ScrollText, Settings, ShieldCheck, Siren } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Fragment, useEffect, useSyncExternalStore, type ReactNode } from "react";
@@ -83,7 +83,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           href={n.href}
           aria-current={active ? "page" : undefined}
           title={iconOnly ? n.label : undefined}
-          className={`relative flex min-h-9 items-center gap-3 rounded-lg text-data whitespace-nowrap transition-colors ${iconOnly ? "justify-center px-0" : "px-3"} ${active ? "bg-white/[0.06] text-foreground shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]" : "text-muted hover:bg-white/[0.04] hover:text-foreground"}`}
+          className={`relative flex min-h-9 max-md:min-h-11 items-center gap-3 rounded-lg text-data whitespace-nowrap transition-colors ${iconOnly ? "justify-center px-0" : "px-3"} ${active ? "bg-white/[0.06] text-foreground shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]" : "text-muted hover:bg-white/[0.04] hover:text-foreground"}`}
         >
           <Icon className={`size-4 shrink-0 ${active ? "text-accent" : ""}`} strokeWidth={1.75} aria-hidden />
           <span className={iconOnly ? "sr-only" : undefined}>{n.label}</span>
@@ -98,7 +98,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   // The one-glance state of the system, most urgent first.
   const state = !pulse.data ? null
     : waiting ? { tone: "accent" as const, text: "Waiting for your approval", href: "/app/approvals" }
-    : blocked.length ? { tone: "danger" as const, text: `${blocked.map((b) => b.toolName).join(", ")} is frozen`, href: "/app/agents" }
+    : blocked.length ? { tone: "success" as const, text: `${blocked.map((b) => b.toolName).join(", ")} is frozen`, href: "/app/agents" }
     : pulse.data.openIncidents.length ? { tone: "accent" as const, text: "Incident open", href: "/app/incidents" }
     : { tone: "success" as const, text: "All clear", href: "/app" };
 
@@ -141,12 +141,12 @@ export function AppShell({ children }: { children: ReactNode }) {
           )}
         </header>
         {/* Below md the sidebar is hidden; this row keeps every page one tap away. */}
-        <nav aria-label="Console" className="sticky top-14 z-10 flex gap-1 overflow-x-auto border-b border-border bg-background/70 px-3 py-1 backdrop-blur-xl md:hidden">
+        <nav aria-label="Console" className="flex gap-1 overflow-x-auto [scrollbar-width:none] border-b border-border bg-background/70 px-3 py-1 backdrop-blur-xl md:hidden">
           {links(true)}
           <button onClick={logout} className={buttonClass("ghost")}>Sign out</button>
         </nav>
         {showAlert && next && (
-          <div role="status" className="sticky top-14 z-10 border-b border-accent/30 bg-background/80 backdrop-blur-xl max-md:top-[109px]">
+          <div role="status" className="sticky top-14 z-10 border-b border-accent/30 bg-background/80 backdrop-blur-xl">
             <div className="flex flex-wrap items-center gap-x-4 gap-y-2 bg-accent/8 px-4 py-2.5 text-data md:px-8">
               <ShieldCheck className="size-5 shrink-0 text-accent" aria-hidden />
               <span className="min-w-0 flex-1 basis-64 font-medium text-foreground">
@@ -154,6 +154,13 @@ export function AppShell({ children }: { children: ReactNode }) {
               </span>
               <Link href={`/app/incidents/${next.incidentId}`} className={buttonClass("primary")}>Review</Link>
             </div>
+          </div>
+        )}
+        {pulse.error && pulse.data && (
+          // Pages keep the last answer they got; say so instead of letting stale figures pass as live.
+          <div role="alert" className="flex items-center gap-2.5 border-b border-warning/30 bg-warning/8 px-4 py-2.5 text-data text-foreground md:px-8">
+            <CloudOff className="size-4 shrink-0 text-warning" aria-hidden />
+            Lost contact with the RogueLens API. Pages show what they last loaded; retrying every few seconds.
           </div>
         )}
         <main id="main" className="mx-auto w-full max-w-[1120px] flex-1 px-4 py-10 md:px-10">{children}</main>

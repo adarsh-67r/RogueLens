@@ -17,7 +17,13 @@ export async function api<T>(path: string, init?: { method?: string; body?: unkn
     cache: "no-store",
   });
   const text = await res.text();
-  const json = text ? JSON.parse(text) : null;
+  let json = null;
+  try {
+    json = text ? JSON.parse(text) : null;
+  } catch {
+    // A proxy or a waking host answers with an HTML page, not our JSON envelope.
+    throw new ApiError(res.status, "UNREACHABLE", res.ok ? "The API sent an unreadable answer." : `The RogueLens API is unreachable (${res.status}). It may be starting up; try again in a minute.`);
+  }
   if (!res.ok) {
     if (res.status === 401 && typeof window !== "undefined" && !path.startsWith("/api/auth/login")) {
       window.location.assign(`/login?next=${encodeURIComponent(window.location.pathname)}`);

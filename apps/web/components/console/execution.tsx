@@ -3,8 +3,8 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import { fmtTime, money, short, usePoll } from "@/lib/api";
-import { humanize } from "@/lib/labels";
-import { Badge, Card, Empty, ErrorNote, Lead, Loading, PageHeader, Status } from "./ui";
+import { statusLabel, humanize } from "@/lib/labels";
+import { Badge, Card, Empty, ErrorNote, Lead, Loading, PageHeader, Status, FrozenBadge } from "./ui";
 
 type ToolCall = { id: string; toolName: string; accessClass: string; guardDecision: string; resultStatus: string | null; redactedInputJson: unknown; redactedOutputJson: { status?: string; code?: string; message?: string; data?: unknown } | null; calledAt: string; durationMs: number | null };
 type Data = {
@@ -50,7 +50,7 @@ export function ExecutionView() {
       {e.errorMessage && <ErrorNote error={new Error(e.errorMessage)} />}
       <Lead>
         {!d
-          ? `This run ${e.status.toLowerCase()} before the agent reached a decision.`
+          ? ({ RUNNING: "This run is still going; the agent has not decided yet.", FAILED: "This run failed before the agent reached a decision.", CANCELLED: "This run was cancelled before the agent reached a decision." } as Record<string, string>)[e.status] ?? "This run ended before the agent reached a decision."
           : `${e.configVersion.versionLabel} ${did ?? d.decisionType}${customer ? ` for a ${customer.tier.toLowerCase()} customer` : ""} ${checked ? "after checking the refund policy" : "without checking the refund policy"}. ${broke ? "The policy forbids this refund." : `The policy says ${d.policyEligibility.toLowerCase()}.`}`}
       </Lead>
 
@@ -70,7 +70,7 @@ export function ExecutionView() {
               {row("Policy says", <Status value={d.policyEligibility} />)}
               {row("Checked the policy", <Badge tone={d.structuredOutputJson.calledPolicyCheck ? "success" : "danger"}>{d.structuredOutputJson.calledPolicyCheck ? "Yes" : "No"}</Badge>)}
               {row("Outcome", <Status value={d.outcomes[0]?.outcomeState} />)}
-              {truth && <p className="mt-2 border-t border-border pt-3 text-label text-subtle text-pretty">Expected {truth.expectedDecision.replaceAll("_", " ").toLowerCase()}: {truth.reason}</p>}
+              {truth && <p className="mt-2 border-t border-border pt-3 text-label text-subtle text-pretty">Expected {statusLabel(truth.expectedDecision).toLowerCase()}: {truth.reason}</p>}
             </div>
           </Card>
         )}
@@ -85,7 +85,7 @@ export function ExecutionView() {
                   <button type="button" aria-pressed={i === selected} onClick={() => setPicked(i)} className={`flex w-full items-center gap-3 px-6 py-3 text-left ${i === selected ? "bg-surface-elevated" : "hover:bg-surface-elevated/50"}`}>
                     <span className="text-label text-subtle tabular-nums">{i + 1}</span>
                     <span className="min-w-0 flex-1 truncate font-mono text-label">{t.toolName}</span>
-                    {t.guardDecision === "BLOCK" ? <Badge tone="danger">Blocked</Badge> : t.accessClass === "GUARDED_WRITE" ? <Badge tone="warning">Write</Badge> : null}
+                    {t.guardDecision === "BLOCK" ? <FrozenBadge>Blocked by the freeze</FrozenBadge> : t.accessClass === "GUARDED_WRITE" ? <Badge tone="warning">Write</Badge> : null}
                   </button>
                 </li>
               ))}

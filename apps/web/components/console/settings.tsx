@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import { api, fmtDate, usePoll } from "@/lib/api";
-import { Badge, Card, ConfirmButton, ErrorNote, Lead, Loading, PageHeader } from "./ui";
+import { Badge, Button, Card, ConfirmButton, ErrorNote, Lead, Loading, PageHeader } from "./ui";
 
 type Health = { status: string; db: string; trueforge: { status: string; latencyMs: number } };
 type Thresholds = {
@@ -69,7 +69,7 @@ export function SettingsView() {
           {health.error && <p className="px-6 pb-4 text-data text-danger">{health.error.message}</p>}
         </Card>
 
-        <Card className="!border-danger/30" title="Reset demo data" action={<Badge>{s.demoMode ? "DEMO_MODE on" : "DEMO_MODE off"}</Badge>}>
+        <Card className="!border-danger/30" title="Reset demo data" action={<Badge>{s.demoMode ? "Reset enabled" : "Reset disabled"}</Badge>}>
           <p className="px-6 pt-1 text-data text-muted text-pretty">
             Wipes every run, incident, replay, approval and audit event, then re-seeds the synthetic workspace: refund-agent on v1, both tools allowed.
           </p>
@@ -89,7 +89,7 @@ export function SettingsView() {
       </Card>
 
       <h2 className="mt-12 mb-4 text-title font-medium">When the drift detector fires</h2>
-      <p className="mb-4 max-w-3xl text-data text-muted">Each signal has its own severity. An incident opens only for MEDIUM or HIGH; two different MEDIUM signals together make it HIGH. A learned baseline refuses a version that is an incident&rsquo;s suspect.</p>
+      <p className="mb-4 max-w-3xl text-data text-muted">Each signal has its own severity. An incident opens only for medium or high severity; two different medium signals together make it high. A learned baseline refuses a version that is an incident&rsquo;s suspect.</p>
       {learnError && <ErrorNote error={learnError} />}
       <div className={`grid items-start gap-6 ${s.baselines.length > 1 ? "lg:grid-cols-2" : ""}`}>
         {s.baselines.map((b, i) => {
@@ -97,7 +97,7 @@ export function SettingsView() {
           const inUse = s.baselines.findIndex((x) => x.agent.id === b.agent.id) === i;
           return (
             <Card key={b.id} title={<span>{b.agent.name}, baseline from <span className="font-mono">{b.configVersion.versionLabel}</span></span>} action={<span className="flex items-center gap-3 text-label text-subtle">since {fmtDate(b.validFrom)}{b.isSeeded ? ", seeded" : ", learned"}{inUse
-                ? <button type="button" className="text-foreground underline-offset-2 hover:underline disabled:opacity-50" disabled={!!learning} onClick={() => learn(b.agent.id)}>{learning === b.agent.id ? "Learning…" : "Learn from active version"}</button>
+                ? <Button variant="ghost" disabled={!!learning} busy={learning === b.agent.id} onClick={() => learn(b.agent.id)}>{learning === b.agent.id ? "Learning…" : "Learn from active version"}</Button>
                 : <Badge>Superseded</Badge>}</span>}>
               <div className="divide-y divide-border">
                 <Row k="Baseline refund rate" v={pct(b.refundRateBaseline)} />

@@ -11,7 +11,7 @@ export function Footer() {
         <div className="flex flex-wrap items-center justify-between gap-6">
           <p className="text-2xl font-medium tracking-tight text-foreground">See it catch a rogue agent.</p>
           <Link href="/app" className={styles.btnPrimary}>
-            Open the console
+            Open console
           </Link>
         </div>
 

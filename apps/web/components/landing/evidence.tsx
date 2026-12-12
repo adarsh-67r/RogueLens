@@ -131,7 +131,7 @@ function Breaker() {
         <span>₹50,000</span>
       </div>
       <div className="relative mt-2 h-2 overflow-hidden rounded-full bg-white/[0.06]">
-        <div className="fill-bar absolute inset-0 rounded-full bg-gradient-to-r from-white/30 to-warning" />
+        <div className="fill-bar absolute inset-0 rounded-full bg-warning" />
       </div>
       <div className="relative mt-4 h-8">
         <span className="flip-off absolute inset-0 flex items-center gap-2 text-success">

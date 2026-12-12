@@ -4,7 +4,7 @@ import { useParams } from "next/navigation";
 import { useState } from "react";
 import { fmtDate, fmtTime, usePoll } from "@/lib/api";
 import { State, type FleetAgent } from "./fleet";
-import { Badge, Card, Empty, ErrorNote, Lead, Loading, PageHeader, Stat, Stats, Status, Tabs, buttonClass } from "./ui";
+import { Badge, Card, Empty, ErrorNote, Lead, Loading, PageHeader, Stat, Stats, Status, Tabs, buttonClass, tabPanel } from "./ui";
 
 type Version = { id: string; versionLabel: string; versionNumber: number; promptText: string; promptHash: string; modelId: string; releaseNotes: string; releasedAt: string; toolAllowlist: string[] };
 type Exec = {
@@ -111,12 +111,12 @@ export function AgentView() {
           <Stat label="Running version" value={active?.versionLabel ?? "none"} />
           <Stat label="Decisions recorded" value={decided.length} />
           <Stat label="Broke policy" value={broke.length} tone={broke.length ? "danger" : "neutral"} />
-          <Stat label="Tools frozen" value={frozen.length} tone={frozen.length ? "danger" : "neutral"} />
+          <Stat label="Tools frozen" value={frozen.length} tone={frozen.length ? "success" : "neutral"} />
         </Stats>
       </div>
 
       <Tabs label="Agent details" active={tab} onChange={setTab} tabs={[{ id: "runs", label: "Runs" }, { id: "versions", label: "Versions" }, { id: "controls", label: "Tool controls" }]} />
-      <div role="tabpanel" className="flex flex-col gap-6">
+      <div {...tabPanel(tab)} className="flex flex-col gap-6">
         {tab === "runs" && (
           <Card title="Every run, newest first">
             {executions.length === 0 ? <Empty title="No runs yet">Start traffic from the demo guide on Home.</Empty> : (

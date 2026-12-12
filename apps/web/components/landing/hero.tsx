@@ -28,7 +28,7 @@ export function Hero() {
           </p>
           <div className="mt-8 flex flex-wrap justify-center gap-3">
             <Link href="/app" className={styles.btnPrimary}>
-              Open the console
+              Open console
             </Link>
             <a href={GITHUB_URL} target="_blank" rel="noopener noreferrer" className={styles.btnSecondary}>
               <GitHubIcon className="size-[1.125rem]" />

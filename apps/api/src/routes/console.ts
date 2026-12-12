@@ -284,13 +284,19 @@ export async function consoleRoutes(instance: FastifyInstance) {
     };
   });
 
-  app.get("/api/approvals", async (req) => ({
-    items: await db.approvalRequest.findMany({
-      where: { workspaceId: req.operator!.workspaceId }, orderBy: { createdAt: "desc" }, take: 50,
+  app.get("/api/approvals", async (req) => {
+    const workspaceId = req.operator!.workspaceId;
+    const items = await db.approvalRequest.findMany({
+      where: { workspaceId }, orderBy: { createdAt: "desc" }, take: 50,
       include: { incident: { select: { id: true, triggerSignal: true, severity: true } } },
-    }),
-    controls: await db.quarantineState.findMany({ where: { workspaceId: req.operator!.workspaceId } }),
-  }));
+    });
+    // A rollback targets a config version by id; send its label so the operator approves a named version.
+    const targetIds = items.filter((a) => a.actionType === "SWITCH_CONFIG_VERSION").map((a) => a.targetState);
+    const versions = targetIds.length
+      ? await db.configVersion.findMany({ where: { workspaceId, id: { in: targetIds } }, select: { id: true, versionLabel: true } })
+      : [];
+    return { items, versions, controls: await db.quarantineState.findMany({ where: { workspaceId } }) };
+  });
 
   app.get("/api/audit-events", async (req) => ({
     items: await db.auditEvent.findMany({ where: { workspaceId: req.operator!.workspaceId }, orderBy: [{ occurredAt: "desc" }, { id: "desc" }], take: 100 }),

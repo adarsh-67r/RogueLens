@@ -13,7 +13,7 @@ const stages = [
   { title: "Investigated", Icon: Search, body: "Three specialists read behaviour, config and impact. The investigator checks them with its own tool calls and names the changed prompt line." },
   { title: "Your approval", Icon: UserCheck, body: "The investigator pauses mid-turn. Nothing is frozen until you approve." },
   { title: "Frozen", Icon: Lock, body: "Only issue_refund is blocked. The agent still reads orders and sends cases to a person." },
-  { title: "Rolled back", Icon: Undo2, body: "Approve a rollback and the agent returns to v1. Newer runs are watched for the same mistake." },
+  { title: "Rolled back", Icon: Undo2, body: "Approve a rollback and the agent returns to v1. Newer runs show whether the mistake repeats." },
 ];
 
 export function Response() {
@@ -54,7 +54,7 @@ export function Response() {
   return (
     <section id="response" aria-labelledby="response-title" className="scroll-mt-14">
       {/* Wide screens: pinned. */}
-      <div ref={track} className="relative h-[500vh] max-lg:hidden">
+      <div ref={track} className="relative h-[320vh] max-lg:hidden">
         <div className="sticky top-14 flex h-[calc(100svh-3.5rem)] items-center">
           <Container className="grid max-w-[1280px] grid-cols-[minmax(0,5fr)_minmax(0,7fr)] items-center gap-20">
             <div>
@@ -76,7 +76,7 @@ export function Response() {
                     >
                       <span
                         className={`grid size-8 shrink-0 place-items-center rounded border bg-background transition-colors duration-500 ${
-                          i === active ? (i === 2 ? "border-warning text-warning" : "border-foreground text-foreground") : i < active ? "border-white/20 text-muted" : "border-white/[0.08] text-subtle"
+                          i === active ? (i === 2 ? "border-accent text-accent" : "border-foreground text-foreground") : i < active ? "border-white/20 text-muted" : "border-white/[0.08] text-subtle"
                         }`}
                       >
                         {i < active ? <Check aria-hidden="true" className="size-3.5" /> : <Icon aria-hidden="true" className="size-3.5" />}
@@ -122,7 +122,7 @@ export function Response() {
           {stages.map(({ title, body, Icon }, i) => (
             <li key={title} id={`stage-sm-${i}`} className="scroll-mt-20">
               <p className="flex items-center gap-3 font-medium text-foreground">
-                <span className={`grid size-8 place-items-center rounded border ${i === 2 ? "border-warning text-warning" : "border-white/20 text-muted"}`}>
+                <span className={`grid size-8 place-items-center rounded border ${i === 2 ? "border-accent text-accent" : "border-white/20 text-muted"}`}>
                   <Icon aria-hidden="true" className="size-3.5" />
                 </span>
                 {title}
@@ -149,7 +149,7 @@ function Console({ progress, active, children }: { progress: number; active: num
         </span>
         <span className="flex shrink-0 gap-1" aria-hidden="true">
           {stages.map((s, i) => (
-            <span key={s.title} className={`h-1 w-6 rounded-full transition-colors duration-500 ${i <= active ? (i === 2 && active === 2 ? "bg-warning" : "bg-foreground/80") : "bg-white/10"}`} />
+            <span key={s.title} className={`h-1 w-6 rounded-full transition-colors duration-500 ${i <= active ? (i === 2 && active === 2 ? "bg-accent" : "bg-foreground/80") : "bg-white/10"}`} />
           ))}
         </span>
       </div>
@@ -283,7 +283,7 @@ function Stage({ index, onApprove }: { index: number; onApprove: () => void }) {
               </li>
             ))}
           </ol>
-          <p className="mt-auto text-sm text-muted">Each step is written to a hash-chained audit log, and the postmortem downloads as markdown.</p>
+          <p className="mt-auto text-sm text-balance text-muted">Each step is written to a hash-chained audit log, and the postmortem downloads as markdown.</p>
         </div>
       );
   }
@@ -293,12 +293,14 @@ function ApprovalStage({ onApprove }: { onApprove: () => void }) {
   const [rejected, setRejected] = useState(false);
   return (
     <div className="flex h-full flex-col justify-center">
-      <div className="mx-auto w-full max-w-md rounded-md border border-warning/25 bg-warning/[0.04] p-5">
-        <p className="flex items-center gap-2 text-xs text-warning">
-          <span className="size-1.5 rounded-full bg-warning" />
+      <div className="mx-auto w-full max-w-md rounded-md border border-accent/25 bg-accent/[0.04] p-5">
+        <p className="flex items-center gap-2 text-xs text-accent">
+          <span className="size-1.5 rounded-full bg-accent" />
           Waiting for you
+          {/* A marketing page must not look like it can freeze anything. */}
+          <span className="ml-auto rounded border border-white/[0.08] px-1.5 py-0.5 text-[11px] text-subtle">Demo</span>
         </p>
-        <p className="mt-3 font-medium text-foreground">Freeze issue_refund for refund-agent?</p>
+        <p className="mt-3 font-medium text-balance text-foreground">Freeze issue_refund for refund-agent?</p>
         <p className="mt-1.5 text-[0.9375rem] leading-6 text-muted">v2 refunded GOLD customers without checking the policy.</p>
         <p className="mt-3 font-mono text-xs text-subtle">scope: refund-agent · issue_refund · until unfrozen</p>
         <div aria-live="polite" className="mt-5 flex min-h-11 flex-wrap items-center gap-3">

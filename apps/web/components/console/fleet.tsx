@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { fmtAgo } from "@/lib/api";
-import { Badge } from "./ui";
+import { Badge, FrozenBadge } from "./ui";
 
 export type FleetAgent = {
   id: string; slug: string; name: string; live: boolean; connected?: boolean; version: string | null; decisions7d: number; policyBreaks7d: number;
@@ -9,7 +9,7 @@ export type FleetAgent = {
 
 /** What a person should read first about each agent. */
 export function State({ a }: { a: FleetAgent }) {
-  if (a.frozenTools.length) return <Badge tone="danger">Frozen: {a.frozenTools.join(", ")}</Badge>;
+  if (a.frozenTools.length) return <FrozenBadge>Frozen: {a.frozenTools.join(", ")}</FrozenBadge>;
   if (a.openIncident) return <Badge tone="accent">Incident open</Badge>;
   return <Badge tone="success">{a.lastResolved ? `Healthy, last incident resolved ${fmtAgo(a.lastResolved.resolvedAt)}` : "Healthy"}</Badge>;
 }

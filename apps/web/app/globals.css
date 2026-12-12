@@ -161,6 +161,8 @@ html:has(.landing) {
   --color-danger: #ff7a76;
   --color-success: #5fd0a0;
   --color-warning: #e8bd6a;
+  /* the console's "needs you" blue, so the approval step means the same on both */
+  --color-accent: #7aa7ff;
 }
 
 /* Solid ink headings here, in place of the sitewide gradient text. */
@@ -235,13 +237,13 @@ html:has(.landing) {
 }
 
 @keyframes landing-rise {
-  from { opacity: 0; transform: translateY(1.5rem); filter: blur(8px); }
+  from { opacity: 0; transform: translateY(1.5rem); }
 }
 @keyframes landing-reveal {
-  from { opacity: 0; transform: translateY(2.5rem); filter: blur(10px); }
+  from { opacity: 0.35; transform: translateY(2.5rem); }
 }
 @keyframes landing-frame-in {
-  from { opacity: 0.2; transform: scale(0.94) translateY(2rem); }
+  from { opacity: 0.6; transform: scale(0.96) translateY(2rem); }
 }
 @keyframes pulse-down {
   to { transform: translateY(6rem); }
@@ -301,7 +303,7 @@ html[data-motion="paused"] .landing * { animation-play-state: paused !important;
     .landing .frame-in {
       animation: landing-frame-in linear both;
       animation-timeline: view();
-      animation-range: entry 0% cover 35%;
+      animation-range: entry 0% entry 100%;
     }
   }
 }

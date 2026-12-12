@@ -50,7 +50,7 @@ export function DecisionLedger({ decisions, versions }: { decisions: LedgerDecis
                           onFocus={() => setFocus(d)}
                           onBlur={() => setFocus(null)}
                           // A forbidden refund is taller as well as red, so it reads without colour.
-                          className={`block w-2 rounded-full transition-opacity hover:opacity-70 ${brokePolicy(d) ? "h-12 bg-danger" : "h-7 bg-muted/30"}`}
+                          className={`relative block w-2 rounded-full transition-opacity before:absolute before:-inset-x-1 before:-inset-y-2 before:content-[''] hover:opacity-70 ${brokePolicy(d) ? "h-12 bg-danger" : "h-7 bg-muted/30"}`}
                         />
                       </li>
                     ))}
@@ -66,7 +66,7 @@ export function DecisionLedger({ decisions, versions }: { decisions: LedgerDecis
         <p className="mt-4 min-h-5 text-label text-muted" aria-live="polite">
           {focus
             ? <><span className="text-foreground">{describe(focus)}</span>, {fmtDate(focus.decidedAt)}. Open it to see the tools the agent called.</>
-            : groups.length > 0 && "Point at a bar to see the case; select it to open the run."}
+            : groups.length > 0 && "Point at a bar to see the case; tap or select it to open the run."}
         </p>
       </div>
     </Card>

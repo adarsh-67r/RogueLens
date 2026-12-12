@@ -13,7 +13,7 @@ export default function ConsoleLayout({ children }: LayoutProps<"/app">) {
     <div className="console">
       {/* The console keeps the dot field; the landing page has its own vector background. */}
       <DotField />
-      <Suspense fallback={<Loading />}><AppShell>{children}</AppShell></Suspense>
+      <Suspense fallback={<div className="mx-auto max-w-[1120px] px-4 py-10 md:px-10"><Loading /></div>}><AppShell>{children}</AppShell></Suspense>
     </div>
   );
 }

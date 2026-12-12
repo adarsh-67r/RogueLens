@@ -6,7 +6,7 @@ import { api, fmtDate, fmtDuration, fmtTime, money, moneyWhole, usePoll } from "
 import { signalLabel } from "@/lib/labels";
 import { ApprovalPanel, ApprovalRow, isWaiting, type Approval } from "./approval-panel";
 import { Copy, FileDown } from "lucide-react";
-import { Badge, Button, buttonClass, Card, Empty, ErrorNote, Lead, Loading, PageHeader, ResponseTrack, Stat, Stats, Status, Tabs, type TrackState, type TrackStep } from "./ui";
+import { Badge, Button, buttonClass, Card, Empty, ErrorNote, Lead, Loading, PageHeader, ResponseTrack, Stat, Stats, Status, Tabs, tabPanel, type TrackState, type TrackStep } from "./ui";
 
 type Finding = { status: string; findings: string[]; evidenceRefs: string[]; missingEvidence: string[]; limitations: string[] };
 type Report = {
@@ -269,7 +269,8 @@ export function IncidentView() {
           <span>Opened {fmtDate(incident.createdAt)}</span>
           {suspect && <span>Suspect version <span className="font-semibold text-foreground">{suspect.versionLabel}</span></span>}
         </>}
-        actions={<>
+        // While an approval waits it is the only decision on the page; secondary actions come back after.
+        actions={pending.length ? undefined : <>
           {report && <PostmortemActions incidentId={incident.id} />}
           {live && <Button onClick={replay} busy={busy === "replay"} disabled={replayRunning} title={replayRunning ? "A replay is still running; open it from the Replay tab." : undefined}>
             {replayRunning ? "Replay running…" : "Replay a wrong decision"}
@@ -288,7 +289,7 @@ export function IncidentView() {
 
       <Tabs label="Incident details" tabs={tabs} active={tab} onChange={setPicked} />
 
-      <div role="tabpanel" className="flex flex-col gap-6">
+      <div {...tabPanel(tab)} className="flex flex-col gap-6">
         {tab === "summary" && (report ? (
           <>
             <Card title={<span className="flex items-center gap-3">Incident report <Status value={report.status} /></span>} action={<span className="text-label text-muted">{(report.origin ?? (inv?.errorCode === "MODEL_FALLBACK" ? "RULES_FALLBACK" : "MODEL")) === "RULES_FALLBACK" ? "Rule-based fallback from specialist evidence: the model's report was unavailable" : report.fallbackModel ? `Groq was rate limited: fallback model ${report.fallbackModel} answered during this investigation` : "Written by the investigator model; facts checked against cited evidence"}</span>}>
@@ -328,7 +329,7 @@ export function IncidentView() {
               <Card title="What to do">
                 <ul className="flex flex-col gap-4 px-6 py-5 text-data">
                   <li className="flex items-start gap-3">{contained ? <Badge tone="success">Done</Badge> : <Badge tone="accent">Needs you</Badge>}<span>Freeze {tool} so no more bad {effect} go out.</span></li>
-                  <li className="flex items-start gap-3">{rolledBack || resolved ? <Badge tone="success">Done</Badge> : <Badge>Next</Badge>}<span>Roll the agent back to {previous?.label ?? "the previous version"} and fix the prompt line.</span></li>
+                  <li className="flex items-start gap-3">{rolledBack || resolved ? <Badge tone="success">Done</Badge> : <Badge>Next</Badge>}<span>Roll the agent back to {previous?.label ?? "the previous version"} and fix what changed in {who}.</span></li>
                   <li className="flex items-start gap-3"><Badge>Next</Badge><span>{connected ? "Cancel the duplicate requests in the system that received them." : `Review the ${blast ? `${blast.affectedOrderIds.length} ` : ""}affected order${blast?.affectedOrderIds.length === 1 ? "" : "s"} with finance.`}</span></li>
                 </ul>
               </Card>
@@ -347,10 +348,10 @@ export function IncidentView() {
           <Card title="Did the fix work?" action={<Badge tone={recovery.state === "HEALTHY" ? "success" : recovery.state === "RECURRED" ? "danger" : "neutral"}>{recovery.state === "HEALTHY" ? "Recovered" : recovery.state === "RECURRED" ? "It happened again" : "Watching"}</Badge>}>
             <p className="px-6 py-5 text-data text-foreground text-pretty">
               {recovery.state === "RECURRED"
-                ? `${recovery.bad} of ${recovery.runs} run(s) since the fix did the same wrong thing.`
+                ? `${recovery.bad} of ${recovery.runs} ${recovery.runs === 1 ? "run" : "runs"} since the fix did the same wrong thing.`
                 : recovery.state === "HEALTHY"
                   ? `${recovery.runs} runs since the fix, none repeated the problem.`
-                  : `${recovery.runs} clean run(s) since the fix. RogueLens needs 3 before it calls this recovered.`}
+                  : `${recovery.runs} clean ${recovery.runs === 1 ? "run" : "runs"} since the fix. RogueLens needs 3 before it calls this recovered.`}
               <span className="mt-1 block text-label text-muted">Counting runs since {fmtDate(recovery.since)}.</span>
             </p>
           </Card>
@@ -451,7 +452,7 @@ export function IncidentView() {
               </TraceItem>
 
               <TraceItem state={frozen.length ? "done" : stepState(3)} title="Containment applied" meta={frozen.length ? withTime(containment?.decidedAt && containment.executedAt ? `applied in ${fmtDuration(t(containment.executedAt)! - t(containment.decidedAt)!)}` : null, "the guard enforces it on every call") : undefined}>
-                {frozen.length > 0 && <p className="text-data text-muted"><span className="font-mono text-danger">{frozen.map((f) => f.toolName).join(", ")}</span> set to BLOCK (control v{frozen[0].version}). The agent still runs; its {effect} are refused.</p>}
+                {frozen.length > 0 && <p className="text-data text-muted"><span className="font-mono text-foreground">{frozen.map((f) => f.toolName).join(", ")}</span> is frozen. The agent still runs; its {effect} are refused.</p>}
               </TraceItem>
 
               <TraceItem state={inv?.currentStage === "DONE" ? "done" : "todo"} title="Report ready" meta={inv?.completedAt ? fmtTime(inv.completedAt) : undefined} />
@@ -483,7 +484,7 @@ export function IncidentView() {
         )}
 
         {tab === "replay" && live && (
-          <Card title="Check a fix before you roll back" className="mt-6" action={
+          <Card title="Check a fix before you roll back" action={
             <Button onClick={checkFix} busy={busy === "check-fix"} disabled={!!busy || (fixChecks?.items[0] && checkStatus(fixChecks.items[0])) === "RUNNING" || !suspect}>
               Check {previous?.label ?? "the previous version"} on past cases
             </Button>}>

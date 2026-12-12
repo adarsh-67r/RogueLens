@@ -32,7 +32,7 @@ export function GuardApi() {
   const [state, setState] = useState<keyof typeof answers>("before");
   return (
     <section id="api" aria-labelledby="api-title" className="flex min-h-[calc(100svh-3.5rem)] scroll-mt-14 items-center py-32">
-      <Container className="grid max-w-[1280px] items-center gap-20 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
+      <Container className="grid max-w-[1280px] grid-cols-1 items-center gap-20 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
         <div>
           <SectionHead id="api-title" index="03" label="API" title="Guard any agent over HTTP." detail="It does not have to run inside RogueLens." />
           <dl className="mt-10 flex flex-col gap-5">
@@ -45,7 +45,7 @@ export function GuardApi() {
           </dl>
         </div>
 
-        <div className="frame frame-in">
+        <div className="frame frame-in min-w-0">
           <span aria-hidden="true" className="corners" />
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.06] px-5 py-2 text-xs text-muted">
             <span>procurement-agent</span>
