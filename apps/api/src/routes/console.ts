@@ -21,20 +21,28 @@ export async function consoleRoutes(instance: FastifyInstance) {
   /** One line per monitored agent: the last 7 days of decisions, policy breaks, and whether anything needs a person. */
   async function fleetSummary(workspaceId: string, agents: { id: string; slug: string; name: string; configuration: { activeConfigVersion: { versionLabel: string } } | null }[]) {
     const since = new Date(Date.now() - 7 * 86_400_000);
-    return Promise.all(agents.map(async (a) => {
-      const [decisions, breaks, open, frozen, lastResolved] = await Promise.all([
-        db.decision.count({ where: { workspaceId, agentId: a.id, decidedAt: { gte: since } } }),
-        db.decision.count({ where: { workspaceId, agentId: a.id, decidedAt: { gte: since }, decisionType: "REFUND_APPROVED", policyEligibility: "INELIGIBLE" } }),
-        db.incident.findFirst({ where: { workspaceId, agentId: a.id, status: { notIn: ["RESOLVED", "DISMISSED"] } }, orderBy: { createdAt: "desc" }, select: { id: true, status: true } }),
-        db.quarantineState.findMany({ where: { workspaceId, agentId: a.id, state: { not: "ALLOW" } }, select: { toolName: true } }),
-        db.incident.findFirst({ where: { workspaceId, agentId: a.id, status: "RESOLVED" }, orderBy: { resolvedAt: "desc" }, select: { id: true, resolvedAt: true } }),
-      ]);
+    // One query per question for the whole workspace, not five per agent: each query is a round trip to the database.
+    const [counts, open, resolved, controls] = await Promise.all([
+      db.decision.groupBy({ by: ["agentId", "decisionType", "policyEligibility"], where: { workspaceId, decidedAt: { gte: since } }, _count: { _all: true } }),
+      db.incident.findMany({ where: { workspaceId, status: { notIn: ["RESOLVED", "DISMISSED"] } }, orderBy: { createdAt: "desc" }, select: { agentId: true, id: true, status: true } }),
+      db.incident.findMany({ where: { workspaceId, status: "RESOLVED" }, orderBy: { resolvedAt: "desc" }, select: { agentId: true, id: true, resolvedAt: true } }),
+      db.quarantineState.findMany({ where: { workspaceId, state: { not: "ALLOW" } }, select: { agentId: true, toolName: true } }),
+    ]);
+    return agents.map((a) => {
+      const mine = counts.filter((c) => c.agentId === a.id);
+      const total = (rows: typeof mine) => rows.reduce((n, c) => n + c._count._all, 0);
+      const openIncident = open.find((i) => i.agentId === a.id);
+      const lastResolved = resolved.find((i) => i.agentId === a.id);
       return {
         id: a.id, slug: a.slug, name: a.name, live: (LIVE_AGENT_SLUGS as readonly string[]).includes(a.slug), connected: a.slug === TELEMETRY_AGENT_SLUG,
-        version: a.configuration?.activeConfigVersion.versionLabel ?? null, decisions7d: decisions, policyBreaks7d: breaks,
-        openIncident: open, frozenTools: frozen.map((q) => q.toolName), lastResolved,
+        version: a.configuration?.activeConfigVersion.versionLabel ?? null,
+        decisions7d: total(mine),
+        policyBreaks7d: total(mine.filter((c) => c.decisionType === "REFUND_APPROVED" && c.policyEligibility === "INELIGIBLE")),
+        openIncident: openIncident ? { id: openIncident.id, status: openIncident.status } : null,
+        frozenTools: controls.filter((q) => q.agentId === a.id).map((q) => q.toolName),
+        lastResolved: lastResolved ? { id: lastResolved.id, resolvedAt: lastResolved.resolvedAt } : null,
       };
-    }));
+    });
   }
 
   app.get("/api/overview", async (req) => {

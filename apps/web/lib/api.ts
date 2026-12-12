@@ -42,10 +42,12 @@ export function usePoll<T>(path: string | null, intervalMs = 3000) {
   const [data, setData] = useState<T | null>(() => (path ? (lastSeen.get(path) as T) ?? null : null));
   const [error, setError] = useState<ApiError | Error | null>(null);
   const seq = useRef(0);
+  const startedAt = useRef(0); // when the unanswered request began, 0 when none is out
 
   const reload = useCallback(async () => {
     if (!path) return;
     const mine = ++seq.current;
+    startedAt.current = Date.now();
     try {
       const next = await api<T>(path);
       lastSeen.set(path, next);
@@ -55,12 +57,16 @@ export function usePoll<T>(path: string | null, intervalMs = 3000) {
       }
     } catch (err) {
       if (mine === seq.current) setError(err as Error);
+    } finally {
+      if (mine === seq.current) startedAt.current = 0;
     }
   }, [path]);
 
   useEffect(() => {
     const first = setTimeout(() => void reload(), 0);
-    const t = intervalMs ? setInterval(() => document.visibilityState === "visible" && void reload(), intervalMs) : undefined;
+    // A slow backend must not collect a queue of identical polls; after 30 s the request counts as lost.
+    const tick = () => document.visibilityState === "visible" && Date.now() - startedAt.current > 30_000 && void reload();
+    const t = intervalMs ? setInterval(tick, intervalMs) : undefined;
     return () => {
       clearTimeout(first);
       clearInterval(t);
