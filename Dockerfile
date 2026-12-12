@@ -7,9 +7,8 @@ ENV CI=true
 RUN corepack enable
 WORKDIR /app
 
-# start-trueforge.mjs runs `npx -y @truefoundry/trueforge@0.188.0`; install it into npx's cache now so the
-# container does not download it on every start.
-RUN npm exec -y --package=@truefoundry/trueforge@0.188.0 -- node -e 0
+# Installed globally and started directly (TRUEFORGE_BIN): no download on start, and no npx wrapper process.
+RUN npm install -g @truefoundry/trueforge@0.188.0
 
 COPY . .
 RUN pnpm install --frozen-lockfile
@@ -19,8 +18,11 @@ ENV NODE_ENV=production \
     PORT=4000 \
     API_BASE_URL=http://127.0.0.1:4000 \
     MCP_SERVER_URL=http://127.0.0.1:4100/mcp \
-    TRUEFORGE_BASE_URL=http://127.0.0.1:8790
+    TRUEFORGE_BASE_URL=http://127.0.0.1:8790 \
+    TRUEFORGE_BIN=trueforge \
+    NODE_OPTIONS=--max-old-space-size=160
 EXPOSE 4000
 
-# Apply migrations (idempotent), then run the three services with restart-on-exit. Seeding stays manual.
-CMD ["sh", "-c", "pnpm db:migrate && exec node scripts/demo.mjs --no-web"]
+# Apply migrations (idempotent), then run the backend as two processes so it fits 512 MB (scripts/backend.mjs).
+# Seeding stays manual. NODE_OPTIONS caps each process's heap so they collect garbage before the host's limit.
+CMD ["sh", "-c", "pnpm db:migrate && exec node --import tsx scripts/backend.mjs"]

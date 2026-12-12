@@ -193,7 +193,12 @@ Local stack: `pnpm trueforge` (TrueForge :8790 + Groq relay :4300, data in gitig
   server once died mid-rehearsal with no stack trace).
 - **Deployment (2026-12-12):** web on Vercel (root `apps/web`, `API_INTERNAL_URL` = the Render URL, so `/api/*` is proxied and
   the cookie stays first-party). Backend is one Docker image on Render (`Dockerfile`, `render.yaml`): TrueForge + relay, MCP and
-  API under `scripts/demo.mjs --no-web`, talking over loopback; only the API (`HOST=0.0.0.0`, port 4000) is exposed.
+  API talking over loopback; only the API (`HOST=0.0.0.0`, port 4000) is exposed. Database: Neon project `roguelens-prod`
+  (us-east-1), separate from dev; migrations run at container start, `pnpm db:seed` is run once by hand against it.
+  Set up by Pritesh. Live: web `roguelens.vercel.app`, API `roguelens-api.onrender.com` (Render free plan, Virginia).
+  **Render free is 512 MB / 0.15 CPU:** under `scripts/demo.mjs` the launchers alone (pnpm, npx, tsx CLI) took ~460 MB and the
+  instance sat at its memory limit, unresponsive. So the image runs `scripts/backend.mjs` instead: two processes (TrueForge,
+  started directly via `TRUEFORGE_BIN`; and one process for relay + MCP + API), each heap capped by `NODE_OPTIONS`.
 - **Docs page (2026-12-12):** `/docs` (public) documents how RogueLens works: `apps/web/app/docs/page.tsx` renders
   `components/docs/` (content in `content-*.tsx`, section list in `nav.ts` drives the sidebar and the ids). It wears the landing
   page's `.landing` scope; the landing navbar takes `home="/"` and `current="docs"` so its links work from `/docs`. When behaviour
