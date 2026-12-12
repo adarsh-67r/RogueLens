@@ -24,6 +24,11 @@ export function Footer() {
             {TEAM_NAME ? `Built by ${TEAM_NAME} for` : "Built for"} Code Relay 5.0, IIT Bhubaneswar. All demo data is synthetic.
           </p>
           <div className="flex gap-6">
+            {[["/docs", "Docs"], ["/security", "Security"], ["/status", "Status"]].map(([href, label]) => (
+              <Link key={href} href={href} className={styles.link}>
+                {label}
+              </Link>
+            ))}
             <a href={GITHUB_URL} target="_blank" rel="noopener noreferrer" className={styles.link}>
               GitHub
             </a>

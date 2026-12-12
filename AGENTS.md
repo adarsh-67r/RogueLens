@@ -194,6 +194,15 @@ Local stack: `pnpm trueforge` (TrueForge :8790 + Groq relay :4300, data in gitig
 - **Deployment (2026-12-12):** web on Vercel (root `apps/web`, `API_INTERNAL_URL` = the Render URL, so `/api/*` is proxied and
   the cookie stays first-party). Backend is one Docker image on Render (`Dockerfile`, `render.yaml`): TrueForge + relay, MCP and
   API under `scripts/demo.mjs --no-web`, talking over loopback; only the API (`HOST=0.0.0.0`, port 4000) is exposed.
+- **Docs page (2026-12-12):** `/docs` (public) documents how RogueLens works: `apps/web/app/docs/page.tsx` renders
+  `components/docs/` (content in `content-*.tsx`, section list in `nav.ts` drives the sidebar and the ids). It wears the landing
+  page's `.landing` scope; the landing navbar takes `home="/"` and `current="docs"` so its links work from `/docs`. When behaviour
+  changes (signals, approvals, MCP tools, env vars), update the matching section; it is written from this file and the code.
+- **Navbar pages (2026-12-12):** the landing navbar links to real pages, not landing anchors: Security, Status, Docs. `/status` polls
+  the public `/api/health` every 5 s (`components/site/status-view.tsx`; an unreachable backend reads as asleep or restarting, not
+  as an error); `/security` (`components/site/security-content.tsx`) states the trust model and its known gaps. Both use
+  `InfoPage` (`components/site/info-page.tsx`). Phones get a "Menu" `<details>` instead of the centre links. Keep the Security
+  page's "Known limits" true when auth, roles or headers change.
 - **Demo account (2026-12-12):** while `DEMO_MODE=true`, `POST /api/auth/demo` signs a visitor in as the seeded demo
   operator without a password, and `/login` shows "Use the demo account" (`GET /api/auth/demo` says whether it is on).
   It exists so judges can open the deployed console; the password is never sent to the browser. Turn `DEMO_MODE` off for
