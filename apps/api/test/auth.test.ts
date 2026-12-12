@@ -75,4 +75,31 @@ describe.skipIf(!hasDb)("auth routes", () => {
     const token = cookieOf(login)!;
     expect(await prisma.operatorSession.count({ where: { tokenHash: token } })).toBe(0);
   });
+
+  it("answers a JSON request with no body as a 400, not a server error", async () => {
+    const res = await app.inject({ method: "POST", url: "/api/auth/login", headers: { "content-type": "application/json" } });
+    expect(res.statusCode).toBe(400);
+    expect(res.json().error.code).toBe("VALIDATION_ERROR");
+  });
+
+  it("signs in as the demo operator without a password only while DEMO_MODE=true", async () => {
+    const before = process.env.DEMO_MODE;
+    try {
+      process.env.DEMO_MODE = "false";
+      expect((await app.inject({ method: "GET", url: "/api/auth/demo" })).json()).toEqual({ enabled: false });
+      const refused = await app.inject({ method: "POST", url: "/api/auth/demo" });
+      expect(refused.statusCode).toBe(403);
+      expect(cookieOf(refused)).toBeUndefined();
+
+      process.env.DEMO_MODE = "true";
+      expect((await app.inject({ method: "GET", url: "/api/auth/demo" })).json()).toEqual({ enabled: true });
+      const demo = await app.inject({ method: "POST", url: "/api/auth/demo" });
+      expect(demo.statusCode).toBe(200);
+      const me = await app.inject({ method: "GET", url: "/api/auth/me", cookies: { rl_session: cookieOf(demo)! } });
+      expect(me.json().operator.email).toBe(creds.email);
+    } finally {
+      if (before === undefined) delete process.env.DEMO_MODE;
+      else process.env.DEMO_MODE = before;
+    }
+  });
 });

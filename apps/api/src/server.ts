@@ -54,6 +54,11 @@ export async function buildServer(
     if (hasZodFastifySchemaValidationErrors(err)) {
       return reply.status(400).send(envelope("VALIDATION_ERROR", "Request validation failed.", { issues: err.validation }));
     }
+    // Fastify's own request errors (empty or malformed JSON body, bad content type) are the caller's mistake, not ours.
+    const status = (err as { statusCode?: number }).statusCode;
+    if (status && status >= 400 && status < 500) {
+      return reply.status(400).send(envelope("VALIDATION_ERROR", (err as Error).message));
+    }
     req.log.error(err);
     return reply.status(500).send(envelope("INTERNAL_ERROR", "Unexpected server error."));
   });
