@@ -38,7 +38,7 @@ RogueLens is an AI agent reliability and incident response platform that detects
 
 <br />
 
-<img src="docs/assets/roguelens-banner.svg" alt="RogueLens — Traceable investigation, counterfactual replay, and tool-boundary containment" width="100%" />
+<img src="docs/assets/roguelens-banner.svg" alt="Find out why your agent went rogue. The v2 refund agent refunds two GOLD cases (case_019, case_023) without a policy check, and RogueLens opens an incident: ₹5,098 refunded against policy." width="100%" />
 
 </div>
 
@@ -112,7 +112,7 @@ All capabilities below reflect verified code in the repository; partially implem
 
 The primary reference demonstration runs against **synthetic data only** (`38` seeded support cases in `fixtures/`, INR amounts, and synthetic `returns-agent` / `chargeback-agent` history).
 
-<img src="docs/assets/incident-lifecycle.svg" alt="RogueLens refund-agent reference demo lifecycle from v1/v2 drift through human approval, freeze, replay, rollback, and postmortem" width="100%" />
+<img src="docs/assets/incident-lifecycle.svg" alt="One incident, five steps: detected, investigated, your approval, frozen, rolled back" width="100%" />
 
 1. **Baseline (`v1`) & Regression (`v2`):** Under `v1`, `refund-agent` checks `check_refund_policy` before acting. Releasing `v2` adds one prompt instruction causing `GOLD`-tier customers to be refunded without checking policy (e.g., `case_019` and `case_023`).
 2. **Detection & Investigation:** `POLICY_INELIGIBLE_REFUND` (`HIGH`) opens an incident and launches investigation automatically. Specialists gather behaviour rates, prompt diffs, and blast radius; the investigator pauses on `quarantine_tool`.
@@ -146,7 +146,7 @@ A secondary scripted demonstration (`pnpm sample-agent --fault`) exercises `proc
 
 ## Architecture
 
-<img src="docs/assets/architecture.svg" alt="RogueLens system architecture showing Next.js console, Fastify API, Neon Postgres, TrueForge adapter with Groq relay, and four scoped MCP endpoints" width="100%" />
+<img src="docs/assets/architecture.svg" alt="Architecture: web console and external agent call the Fastify API, which stores state in Neon Postgres and runs agents through TrueForge, the Groq relay and the MCP server" width="100%" />
 
 ```mermaid
 flowchart LR

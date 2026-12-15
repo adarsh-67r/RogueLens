@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 20 1200 550" width="1200" height="550" font-family="Geist, 'Geist Sans', ui-sans-serif, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">
+  <defs><marker id="a" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M1 1 7 4 1 7" fill="none" stroke="#878a93" stroke-width="1.2"/></marker></defs>
+  <rect y="20" width="1200" height="550" rx="8" fill="#050506"/>
+<rect x="40.5" y="60.5" width="259" height="119" rx="6" fill="#08090a" stroke="#fff" stroke-opacity=".1"/>
+<text x="60" y="92" font-size="15" font-weight="600" fill="#f4f4f5">Web console</text>
+<text x="280" y="92" text-anchor="end" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" fill="#878a93">Vercel</text>
+<g font-size="13" fill="#a1a3aa"><text x="60" y="122">Next.js 16. Operators review</text><text x="60" y="142">evidence and approve here.</text></g>
+<rect x="40.5" y="250.5" width="259" height="119" rx="6" fill="#08090a" stroke="#fff" stroke-opacity=".1"/>
+<text x="60" y="282" font-size="15" font-weight="600" fill="#f4f4f5">External agent</text>
+<text x="280" y="282" text-anchor="end" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" fill="#878a93">/api/v1</text>
+<g font-size="13" fill="#a1a3aa"><text x="60" y="312">Asks the guard before acting,</text><text x="60" y="332">reports what it did.</text></g>
+<rect x="380.5" y="60.5" width="299" height="309" rx="6" fill="#08090a" stroke="#fff" stroke-opacity=".1"/>
+<text x="400" y="92" font-size="15" font-weight="600" fill="#f4f4f5">Fastify API</text>
+<text x="660" y="92" text-anchor="end" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" fill="#878a93">:4000</text>
+<path d="M373 65V53H385M675 53H687V65M687 365V377H675M385 377H373V365" fill="none" stroke="#fff" stroke-opacity=".45"/>
+<path d="M400 108.5H660" stroke="#fff" stroke-opacity=".06"/><text x="400" y="131" font-size="13" fill="#a1a3aa">Sign-in and sessions</text>
+<path d="M400 144.5H660" stroke="#fff" stroke-opacity=".06"/><text x="400" y="167" font-size="13" fill="#a1a3aa">Flight recorder</text>
+<path d="M400 180.5H660" stroke="#fff" stroke-opacity=".06"/><text x="400" y="203" font-size="13" fill="#a1a3aa">Drift detector and spend breaker</text>
+<path d="M400 216.5H660" stroke="#fff" stroke-opacity=".06"/><text x="400" y="239" font-size="13" fill="#a1a3aa">Investigator and specialists</text>
+<path d="M400 252.5H660" stroke="#fff" stroke-opacity=".06"/><text x="400" y="275" font-size="13" fill="#a1a3aa">Replay and fix checks</text>
+<path d="M400 288.5H660" stroke="#fff" stroke-opacity=".06"/><text x="400" y="311" font-size="13" fill="#a1a3aa">Approvals and the tool guard</text>
+<path d="M400 324.5H660" stroke="#fff" stroke-opacity=".06"/><text x="400" y="347" font-size="13" fill="#a1a3aa">Hash-chained audit log</text>
+<rect x="380.5" y="440.5" width="299" height="89" rx="6" fill="#08090a" stroke="#fff" stroke-opacity=".1"/>
+<text x="400" y="472" font-size="15" font-weight="600" fill="#f4f4f5">Neon Postgres</text>
+<text x="400" y="502" font-size="13" fill="#a1a3aa">System of record, via Prisma 7</text>
+<rect x="760.5" y="60.5" width="199" height="119" rx="6" fill="#08090a" stroke="#fff" stroke-opacity=".1"/>
+<text x="780" y="92" font-size="15" font-weight="600" fill="#f4f4f5">TrueForge</text>
+<text x="940" y="92" text-anchor="end" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" fill="#878a93">:8790</text>
+<g font-size="13" fill="#a1a3aa"><text x="780" y="122">Runs the agents and</text><text x="780" y="142">pauses for approval.</text></g>
+<rect x="990.5" y="60.5" width="169" height="119" rx="6" fill="#08090a" stroke="#fff" stroke-opacity=".1"/>
+<text x="1010" y="92" font-size="15" font-weight="600" fill="#f4f4f5">Groq relay</text>
+<text x="1140" y="92" text-anchor="end" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" fill="#878a93">:4300</text>
+<g font-size="13" fill="#a1a3aa"><text x="1010" y="122">gpt-oss models,</text><text x="1010" y="142">retry and fallback.</text></g>
+<rect x="760.5" y="250.5" width="399" height="279" rx="6" fill="#08090a" stroke="#fff" stroke-opacity=".1"/>
+<text x="780" y="282" font-size="15" font-weight="600" fill="#f4f4f5">MCP server</text>
+<text x="1140" y="282" text-anchor="end" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" fill="#878a93">:4100</text>
+<path d="M780 302.5H1140" stroke="#fff" stroke-opacity=".06"/><text x="780" y="334" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" fill="#f4f4f5">/mcp</text><text x="880" y="334" font-size="13" fill="#a1a3aa">Business reads and guarded writes</text>
+<path d="M780 356.5H1140" stroke="#fff" stroke-opacity=".06"/><text x="780" y="388" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" fill="#f4f4f5">/control</text><text x="880" y="388" font-size="13" fill="#a1a3aa">quarantine_tool, approved only</text>
+<path d="M780 410.5H1140" stroke="#fff" stroke-opacity=".06"/><text x="780" y="442" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" fill="#f4f4f5">/evidence</text><text x="880" y="442" font-size="13" fill="#a1a3aa">Read-only, 25 rows at most</text>
+<path d="M780 464.5H1140" stroke="#fff" stroke-opacity=".06"/><text x="780" y="496" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" fill="#f4f4f5">/replay</text><text x="880" y="496" font-size="13" fill="#a1a3aa">Answers from frozen snapshots</text>
+<g transform="translate(1124 374) scale(.6)" fill="none" stroke="#5fd0a0" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+</g>
+  <g fill="none" stroke="#878a93" stroke-opacity=".7">
+    <path d="M300 120H378" marker-end="url(#a)"/>
+    <path d="M300 310H378" marker-end="url(#a)"/>
+    <path d="M530 370V438" marker-start="url(#a)" marker-end="url(#a)"/>
+    <path d="M680 120H758" marker-end="url(#a)"/>
+    <path d="M960 120H988" marker-end="url(#a)"/>
+    <path d="M860 180V248" marker-end="url(#a)"/>
+    <path d="M760 470H720V330H682" marker-end="url(#a)" stroke-dasharray="3 4"/>
+  </g>
+  <g font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11.5" fill="#878a93">
+    <text x="312" y="110">/api/*</text><text x="312" y="300">API key</text>
+    <text x="692" y="110">adapter</text><text x="872" y="220">tool calls</text>
+    <text x="692" y="496">guard</text><text x="692" y="512">check</text>
+  </g>
+</svg>

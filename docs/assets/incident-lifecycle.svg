@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 440" width="1200" height="440" font-family="Geist, 'Geist Sans', ui-sans-serif, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">
+<rect width="1200" height="440" rx="8" fill="#050506"/>
+<rect x="24.5" y="24.5" width="1151" height="391" rx="6" fill="#08090a" stroke="#fff" stroke-opacity=".1"/>
+<path d="M17 29V17H29M1171 17H1183V29M1183 411V423H1171M29 423H17V411" fill="none" stroke="#fff" stroke-opacity=".45"/>
+<text x="64" y="74" font-size="13" fill="#878a93">refund-agent, synthetic demo data</text>
+<g font-size="30" font-weight="600" letter-spacing="-1.2"><text x="64" y="114" fill="#f4f4f5">One incident, five steps.</text><text x="64" y="150" fill="#878a93">Each change waits for you.</text></g>
+<text x="1136" y="74" text-anchor="end" font-size="13" fill="#878a93">Freeze and rollback each need your approval</text>
+<path d="M100 208.5H936" stroke="#fff" stroke-opacity=".1"/>
+<rect x="64.5" y="190.5" width="35" height="35" rx="4" fill="#050506" stroke="rgb(255 122 118 / .5)"/>
+<g transform="translate(70 196)" fill="none" stroke="#ff7a76" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="M12 8v4M12 16h.01"/></g>
+<text x="64" y="262" font-size="15" font-weight="600" fill="#f4f4f5">Detected</text>
+<g font-size="13" fill="#a1a3aa"><text x="64" y="288">Fixed rules score every run.</text><text x="64" y="308">One refund the policy forbids</text><text x="64" y="328">is enough to open an incident.</text></g>
+<path d="M64 350.5H254" stroke="#fff" stroke-opacity=".06"/>
+<g font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12"><text x="64" y="374" fill="#ff7a76">POLICY_INELIGIBLE_REFUND</text><text x="64" y="394" fill="#878a93">severity HIGH</text></g>
+<rect x="282.5" y="190.5" width="35" height="35" rx="4" fill="#050506" stroke="rgb(255 255 255 / .2)"/>
+<g transform="translate(288 196)" fill="none" stroke="#f4f4f5" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></g>
+<text x="282" y="262" font-size="15" font-weight="600" fill="#f4f4f5">Investigated</text>
+<g font-size="13" fill="#a1a3aa"><text x="282" y="288">Three specialists read</text><text x="282" y="308">behaviour, config and impact,</text><text x="282" y="328">then name the changed line.</text></g>
+<path d="M282 350.5H472" stroke="#fff" stroke-opacity=".06"/>
+<g font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12"><text x="282" y="374" fill="#a1a3aa">root cause: PROMPT_CHANGE</text><text x="282" y="394" fill="#878a93">blast radius ₹5,098</text></g>
+<rect x="500.5" y="190.5" width="35" height="35" rx="4" fill="#050506" stroke="#7aa7ff"/>
+<g transform="translate(506 196)" fill="none" stroke="#7aa7ff" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="m16 11 2 2 4-4"/></g>
+<text x="500" y="262" font-size="15" font-weight="600" fill="#f4f4f5">Your approval</text>
+<g font-size="13" fill="#a1a3aa"><text x="500" y="288">The investigator pauses</text><text x="500" y="308">mid-turn. Nothing is frozen</text><text x="500" y="328">until you approve.</text></g>
+<path d="M500 350.5H690" stroke="#fff" stroke-opacity=".06"/>
+<g font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12"><text x="500" y="374" fill="#7aa7ff">quarantine_tool</text><text x="500" y="394" fill="#878a93">issue_refund, pending</text></g>
+<rect x="718.5" y="190.5" width="35" height="35" rx="4" fill="#050506" stroke="rgb(95 208 160 / .5)"/>
+<g transform="translate(724 196)" fill="none" stroke="#5fd0a0" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></g>
+<text x="718" y="262" font-size="15" font-weight="600" fill="#f4f4f5">Frozen</text>
+<g font-size="13" fill="#a1a3aa"><text x="718" y="288">Only issue_refund is blocked.</text><text x="718" y="308">The agent still reads orders</text><text x="718" y="328">and hands cases to a person.</text></g>
+<path d="M718 350.5H908" stroke="#fff" stroke-opacity=".06"/>
+<g font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12"><text x="718" y="374" fill="#5fd0a0">issue_refund: BLOCK</text><text x="718" y="394" fill="#878a93">escalate_case: ALLOW</text></g>
+<rect x="936.5" y="190.5" width="35" height="35" rx="4" fill="#050506" stroke="rgb(255 255 255 / .2)"/>
+<g transform="translate(942 196)" fill="none" stroke="#f4f4f5" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11"/></g>
+<text x="936" y="262" font-size="15" font-weight="600" fill="#f4f4f5">Rolled back</text>
+<g font-size="13" fill="#a1a3aa"><text x="936" y="288">Replay shows v1 denies and</text><text x="936" y="308">v2 refunds the same case.</text><text x="936" y="328">Approve, and v1 is active again.</text></g>
+<path d="M936 350.5H1126" stroke="#fff" stroke-opacity=".06"/>
+<g font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12"><text x="936" y="374" fill="#e8bd6a">SUPPORTED_DIFFERENCE</text><text x="936" y="394" fill="#878a93">active config v1</text></g>
+</svg>
